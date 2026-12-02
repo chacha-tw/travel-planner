@@ -55,7 +55,8 @@ service cloud.firestore {
         allow read: if isMember(tripId);
         allow create: if isMemberAfter(tripId) && request.resource.data.lockAt is timestamp;
         allow update: if isMemberAfter(tripId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adoptedRouteId', 'coverPhotoId']);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adoptedRouteId', 'coverPhotoId'])
+          && (request.resource.data.get('coverPhotoId', null) == null || request.resource.data.coverPhotoId is string);
         allow delete: if false;
 
         match /routes/{routeId} {
@@ -88,6 +89,7 @@ service cloud.firestore {
           allow create: if isMemberAfter(tripId)
             && request.resource.data.uploadedBy == email()
             && request.resource.data.driveFileId is string
+            && request.resource.data.createdAt == request.time
             && (request.resource.data.stopId == null || request.resource.data.stopId is string);
           allow update: if false;
           allow delete: if isMemberAfter(tripId)

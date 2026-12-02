@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import {
-  Timestamp, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where, updateDoc, writeBatch, type Firestore,
+  Timestamp, collection, serverTimestamp, deleteDoc, doc, getDoc, getDocs, query, setDoc, where, updateDoc, writeBatch, type Firestore,
 } from 'firebase/firestore'
 import { dbAs, seedAdmin, setupEnv } from '../helpers/emulator'
 
@@ -120,6 +120,11 @@ describe('days update', () => {
   it('member can change coverPhotoId', async () => {
     await assertSucceeds(updateDoc(doc(dbAs(env, FRIEND), 'trips', TRIP, 'days', FUTURE_DAY), { coverPhotoId: 'p1' }))
   })
+  it('coverPhotoId null succeeds, number fails', async () => {
+    const ref = doc(dbAs(env, FRIEND), 'trips', TRIP, 'days', FUTURE_DAY)
+    await assertSucceeds(updateDoc(ref, { coverPhotoId: null }))
+    await assertFails(updateDoc(ref, { coverPhotoId: 5 }))
+  })
   it('changing lockAt fails', async () => {
     await assertFails(updateDoc(doc(dbAs(env, FRIEND), 'trips', TRIP, 'days', FUTURE_DAY),
       { lockAt: Timestamp.fromDate(new Date('2100-01-01T00:00:00Z')) }))
@@ -174,7 +179,7 @@ describe('checkins', () => {
 describe('photos', () => {
   const photoCol = (email: string) => collection(dbAs(env, email), 'trips', TRIP, 'days', FUTURE_DAY, 'photos')
   const photoDoc = (email: string, id: string) => doc(photoCol(email), id)
-  const data = (uploadedBy: string) => ({ driveFileId: 'f1', stopId: null, uploadedBy, createdAt: Timestamp.now() })
+  const data = (uploadedBy: string) => ({ driveFileId: 'f1', stopId: null, uploadedBy, createdAt: serverTimestamp() })
   const seedPhoto = (uploadedBy = FRIEND) => seed(async (db) => {
     await setDoc(doc(db, 'trips', TRIP, 'days', FUTURE_DAY, 'photos', 'p1'), data(uploadedBy))
   })
@@ -187,6 +192,14 @@ describe('photos', () => {
   })
   it('create with someone else as uploadedBy fails', async () => {
     await assertFails(setDoc(photoDoc(FRIEND, 'p1'), data(OWNER)))
+  })
+  it('create with numeric stopId fails', async () => {
+    await assertFails(setDoc(photoDoc(FRIEND, 'p1'), { ...data(FRIEND), stopId: 5 }))
+  })
+  it('create with client createdAt or missing createdAt fails', async () => {
+    await assertFails(setDoc(photoDoc(FRIEND, 'p1'), { ...data(FRIEND), createdAt: Timestamp.now() }))
+    const { createdAt: _c, ...noTime } = data(FRIEND)
+    await assertFails(setDoc(photoDoc(FRIEND, 'p2'), noTime))
   })
   it('create with non-string driveFileId fails', async () => {
     await assertFails(setDoc(photoDoc(FRIEND, 'p1'), { ...data(FRIEND), driveFileId: 1 }))
