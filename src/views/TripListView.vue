@@ -71,6 +71,7 @@ async function onSignOut() {
     </header>
     <h1>我的旅程</h1>
     <DualClock :trip-zone="tripClockZone" />
+    <router-link to="/search" class="search-link">🔍 搜尋</router-link>
     <button v-if="isAdmin && !showForm" type="button" class="new" @click="showForm = true">＋ 新旅程</button>
 
     <form v-if="showForm" class="form" @submit.prevent="submit">
@@ -105,6 +106,7 @@ async function onSignOut() {
 <style scoped>
 main { padding: 1rem; max-width: 32rem; margin: 0 auto; }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+.search-link { display: block; margin: 0.5rem 0; }
 .new { width: 100%; padding: 0.7rem; margin-bottom: 1rem; }
 .form { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem; }
 .form label { display: flex; flex-direction: column; gap: 0.2rem; }
