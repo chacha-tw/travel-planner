@@ -44,6 +44,7 @@ const isOwner = computed(() => !!trip.value && trip.value.ownerEmail === email.v
       <DualClock :trip-zone="trip.timeZone" />
       <p v-if="isOwner"><router-link :to="`/trip/${tripId}/settings`">設定</router-link></p>
       <p><router-link :to="`/trip/${tripId}/week`">每週行程表</router-link></p>
+      <p><router-link :to="`/trip/${tripId}/journal`">旅行日誌</router-link></p>
       <ul class="days">
         <li v-for="d in dates" :key="d">
           <router-link :to="`/trip/${tripId}/day/${d}`">{{ dayLabel(d) }}</router-link>

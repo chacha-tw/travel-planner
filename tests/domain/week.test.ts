@@ -8,7 +8,7 @@ const route = (id: string, parentRouteId: string | null = null, forkAfterStopId:
   id, type: id === 'main' ? 'main' : 'branch', name, parentRouteId, forkAfterStopId, createdBy: 'a@b.c', createdAt: T,
 })
 const stop = (id: string, routeId: string, order: number, plannedTime: string | null = null): Stop => ({
-  id, routeId, order, name: id, plannedTime, note: '', lat: null, lng: null, candidateId: null,
+  id, routeId, order, name: id, plannedTime, note: '', lat: null, lng: null, candidateId: null, originStopId: null,
 })
 const day = (adoptedRouteId: string, coverPhotoId: string | null = null): Day =>
   ({ date: '2027-05-12', adoptedRouteId, lockAt: T, coverPhotoId })

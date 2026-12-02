@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { driveThumbUrl } from '../domain/photos'
 import type { Photo } from '../domain/types'
 
-const props = defineProps<{ photos: Photo[]; startIndex: number; canDelete: (p: Photo) => boolean; coverId: string | null; busy?: boolean }>()
+const props = defineProps<{ photos: Photo[]; startIndex: number; canDelete: (p: Photo) => boolean; coverId: string | null; busy?: boolean; readonly?: boolean }>()
 const emit = defineEmits<{ close: []; delete: [photo: Photo]; setCover: [photo: Photo] }>()
 
 /** 以照片 id 追蹤目前這張，同伴即時新增/刪除不會讓操作對象位移。 */
@@ -54,7 +54,7 @@ function onTouchEnd(e: TouchEvent) {
       <button class="nav next" aria-label="下一張" :disabled="index === photos.length - 1" @click="step(1)">›</button>
     </div>
     <div class="actions">
-      <button :disabled="isCover" @click="emit('setCover', photo)">{{ isCover ? '目前封面' : '設為封面' }}</button>
+      <button v-if="!readonly" :disabled="isCover" @click="emit('setCover', photo)">{{ isCover ? '目前封面' : '設為封面' }}</button>
       <button v-if="canDelete(photo)" class="danger" :disabled="busy" @click="emit('delete', photo)">刪除</button>
     </div>
   </div>

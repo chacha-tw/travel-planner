@@ -22,7 +22,7 @@ const input = {
   name: 'Tokyo', startDate: DATE, endDate: '2027-05-13', timeZone: 'Asia/Tokyo', memberEmails: [MEMBER],
 }
 const draft = (name: string, order: number): StopDraft => ({
-  order, name, plannedTime: null, note: '', lat: null, lng: null, candidateId: null,
+  order, name, plannedTime: null, note: '', lat: null, lng: null, candidateId: null, originStopId: null,
 })
 
 let env: RulesTestEnvironment
@@ -102,7 +102,7 @@ describe('day data layer', () => {
     await waitForPendingWrites(db)
 
     const routeId = forkRoute(db, tripId, DATE, {
-      sourceRouteId: 'main', afterStopId: b, name: '雨天備案', createdBy: OWNER, drafts: [draft('C', 1)],
+      sourceRouteId: 'main', afterStopId: b, name: '雨天備案', createdBy: OWNER, drafts: [{ ...draft('C', 1), originStopId: 'C-origin' }],
     })
     await waitForPendingWrites(db)
 
@@ -114,7 +114,7 @@ describe('day data layer', () => {
     expect(route.createdAt).toBeInstanceOf(Date)
     const own = bundle.stops.filter((s) => s.routeId === routeId)
     expect(own).toHaveLength(1)
-    expect(own[0]).toMatchObject({ name: 'C', order: 1 })
+    expect(own[0]).toMatchObject({ name: 'C', order: 1, originStopId: 'C-origin' })
   })
 
   it('setAdoptedRoute updates day', async () => {

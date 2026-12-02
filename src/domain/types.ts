@@ -7,7 +7,8 @@ export interface Photo { id: string; driveFileId: string; stopId: string | null;
 export interface Route { id: string; type: RouteType; name: string; parentRouteId: string | null;
   forkAfterStopId: string | null; createdBy: string; createdAt: Date }
 export interface Stop { id: string; routeId: string; order: number; name: string; plannedTime: string | null;
-  note: string; lat: number | null; lng: number | null; candidateId: string | null }
+  note: string; lat: number | null; lng: number | null; candidateId: string | null;
+  originStopId: string | null }
 export type StopDraft = Omit<Stop, 'id' | 'routeId'>
 export interface Checkin { id: string; routeId: string; stopId: string; userEmail: string; time: Date }
 export interface ResolvedStop { stop: Stop; inherited: boolean }

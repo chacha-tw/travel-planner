@@ -37,6 +37,7 @@ export function toStop(snap: QueryDocumentSnapshot): Stop {
   return {
     id: snap.id, routeId: d.routeId, order: d.order, name: d.name, plannedTime: d.plannedTime ?? null,
     note: d.note ?? '', lat: d.lat ?? null, lng: d.lng ?? null, candidateId: d.candidateId ?? null,
+    originStopId: d.originStopId ?? null,
   }
 }
 

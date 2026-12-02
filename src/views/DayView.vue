@@ -171,7 +171,7 @@ function plus() {
 function saveEditor(fields: StopFields) {
   const e = editor.value
   if (!e) return
-  const newStop = (order: number): StopDraft => ({ ...fields, order, lat: null, lng: null, candidateId: null })
+  const newStop = (order: number): StopDraft => ({ ...fields, order, lat: null, lng: null, candidateId: null, originStopId: null })
   if (e.kind === 'add') {
     addStop(db, tripId, date, e.routeId, newStop(e.order))
   } else if (e.kind === 'fork') {

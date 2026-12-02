@@ -30,7 +30,7 @@ beforeEach(async () => {
 describe('readTripDays', () => {
   it('reads every day in order with stops and photos', async () => {
     const stopId = addStop(db, tripId, DATES[1], MAIN_ROUTE_ID,
-      { order: 1, name: '淺草寺', plannedTime: '09:00', note: '', lat: null, lng: null, candidateId: null })
+      { order: 1, name: '淺草寺', plannedTime: '09:00', note: '', lat: null, lng: null, candidateId: null, originStopId: null })
     addPhotoDoc(db, tripId, DATES[1], { driveFileId: 'f1', stopId, uploadedBy: OWNER })
     await waitForPendingWrites(db)
     const r = await readTripDays(db, tripId, DATES)

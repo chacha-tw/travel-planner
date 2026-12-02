@@ -32,7 +32,7 @@ export function planFork(sourceResolved: ResolvedStop[], afterStopId: string | n
   }
   return rest.map((r, i) => {
     const { id: _id, routeId: _routeId, ...draft } = r.stop
-    return { ...draft, order: i + 1 }
+    return { ...draft, order: i + 1, originStopId: r.stop.originStopId ?? r.stop.id }
   })
 }
 

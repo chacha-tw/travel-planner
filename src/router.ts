@@ -7,6 +7,7 @@ import TripView from './views/TripView.vue'
 import TripSettingsView from './views/TripSettingsView.vue'
 import DayView from './views/DayView.vue'
 import WeekView from './views/WeekView.vue'
+import JournalView from './views/JournalView.vue'
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -16,6 +17,7 @@ export const router = createRouter({
     { path: '/trip/:tripId', component: TripView },
     { path: '/trip/:tripId/settings', component: TripSettingsView },
     { path: '/trip/:tripId/week', component: WeekView },
+    { path: '/trip/:tripId/journal', component: JournalView },
     { path: '/trip/:tripId/day/:date', component: DayView },
   ],
 })

@@ -9,7 +9,7 @@ const route = (id: string, parentRouteId: string | null = null, forkAfterStopId:
   id, type: id === 'main' ? 'main' : 'branch', name: id, parentRouteId, forkAfterStopId, createdBy: 'a@b.c', createdAt: T,
 })
 const stop = (id: string, routeId: string, order: number): Stop => ({
-  id, routeId, order, name: id, plannedTime: null, note: '', lat: null, lng: null, candidateId: null,
+  id, routeId, order, name: id, plannedTime: null, note: '', lat: null, lng: null, candidateId: null, originStopId: null,
 })
 
 const main = route('main')
@@ -53,6 +53,14 @@ describe('planFork', () => {
       expect('id' in s).toBe(false)
       expect('routeId' in s).toBe(false)
     }
+  })
+  it('sets originStopId to the source id', () => {
+    expect(planFork(resolved(), 'B').map((s) => s.originStopId)).toEqual(['C', 'D'])
+  })
+  it('keeps the original origin when copying a copy', () => {
+    const copy = { ...stop('C2', 'rain', 1), originStopId: 'C' }
+    const d = planFork([{ stop: copy, inherited: false }], null)
+    expect(d[0].originStopId).toBe('C')
   })
   it('after last stop is empty', () => {
     expect(planFork(resolved(), 'D')).toEqual([])
