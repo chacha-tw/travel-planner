@@ -84,8 +84,8 @@ const taipei = computed(() => {
 .stop.inherited .name { color: #666; }
 .check { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 2px solid #888; background: #fff; font-size: 1.1rem; flex: none; }
 .check.done { border-color: #2e7d32; color: #2e7d32; }
-.time { font-variant-numeric: tabular-nums; width: 4.6rem; flex: none; display: flex; flex-direction: column; }
-.tw { font-size: 0.7rem; color: #888; line-height: 1.2; }
+.time { font-variant-numeric: tabular-nums; min-width: 3.2rem; flex: 0 0 auto; display: flex; flex-direction: column; }
+.tw { font-size: 0.7rem; color: #888; line-height: 1.2; white-space: nowrap; }
 .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .note { font-size: 0.85rem; color: #666; white-space: pre-wrap; }
 .icon { background: none; border: none; font-size: 1.3rem; padding: 0.4rem; text-decoration: none; flex: none; }

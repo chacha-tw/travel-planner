@@ -34,3 +34,13 @@ test('clockZone: in-progress trip wins, else nearest upcoming, else null', () =>
   expect(clockZone([t('a', '2027-07-01', '2027-07-05', 'Europe/Paris'), t('c', '2027-06-01', '2027-06-02', 'Asia/Seoul')], now)).toBe('Asia/Seoul')
   expect(clockZone([t('a', '2027-01-01', '2027-01-05', 'Europe/Paris')], now)).toBeNull()
 })
+test('zoneLabel: every phase-1 select zone has a Chinese label', () => {
+  const zones = ['Asia/Tokyo', 'Asia/Seoul', 'Asia/Taipei', 'Asia/Hong_Kong', 'Asia/Singapore', 'Asia/Bangkok',
+    'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney']
+  for (const tz of zones) {
+    const label = zoneLabel(tz)
+    expect(label).not.toMatch(/[/_]/)
+    expect(label).not.toBe(tz.split('/').pop())
+    expect(label).toMatch(/[\u4e00-\u9fff]/)
+  }
+})
