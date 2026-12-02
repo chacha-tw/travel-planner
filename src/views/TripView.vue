@@ -44,6 +44,11 @@ async function exportBackup() {
   try {
     const t = trip.value
     const days = await readTripDays(db, tripId, dates.value)
+    const failedCount = days.filter((d) => d.failed).length
+    if (failedCount > 0) {
+      alert(`有 ${failedCount} 天的資料讀取失敗（可能是離線），請連線後再匯出`)
+      return
+    }
     const names = exportFileNames(t, new Date())
     downloadText(names.json, exportJson(t, days), 'application/json')
     await new Promise((r) => setTimeout(r, 300))

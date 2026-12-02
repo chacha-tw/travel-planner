@@ -14,7 +14,7 @@ const day = (adoptedRouteId: string, coverPhotoId: string | null = null): Day =>
   ({ date: '2027-05-12', adoptedRouteId, lockAt: T, coverPhotoId })
 const photo = (id: string, ms: number): Photo => ({ id, driveFileId: `f${id}`, stopId: null, uploadedBy: 'a@b.c', createdAt: new Date(ms) })
 const data = (p: Partial<TripDayData>): TripDayData =>
-  ({ date: '2027-05-12', day: day('main'), routes: [route('main')], stops: [], checkins: [], photos: [], ...p })
+  ({ date: '2027-05-12', day: day('main'), routes: [route('main')], stops: [], checkins: [], photos: [], failed: false, ...p })
 
 describe('dayLabel', () => {
   it('formats m/d with weekday', () => {

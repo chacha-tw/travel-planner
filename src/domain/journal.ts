@@ -11,7 +11,8 @@ export interface JournalDay {
   actualCount: number
 }
 
-export function journalDay(d: TripDayData): JournalDay {
+/** today：旅程時區的 YYYY-MM-DD；只有早於今天的日子才會標「略過」。 */
+export function journalDay(d: TripDayData, today: string): JournalDay {
   const stopById = new Map(d.stops.map((s) => [s.id, s]))
   const checkedIds = new Set(d.checkins.map((c) => c.id))
 
@@ -46,7 +47,7 @@ export function journalDay(d: TripDayData): JournalDay {
   const hasMain = d.routes.some((r) => r.id === MAIN_ROUTE_ID)
   const planned = (hasMain ? resolveRouteStops(MAIN_ROUTE_ID, d.routes, d.stops) : []).map(({ stop }) => ({
     stop,
-    skipped: !(checkedIds.has(checkinId(stop.routeId, stop.id)) || visitedOrigins.has(stop.id) || legacyNames.has(stop.name)),
+    skipped: d.date < today && !(checkedIds.has(checkinId(stop.routeId, stop.id)) || visitedOrigins.has(stop.id) || legacyNames.has(stop.name)),
   }))
 
   const checkedStopIds = new Set(actual.map((a) => a.stop.id))

@@ -46,7 +46,7 @@ onUnmounted(() => { unsub?.() })
       <li v-for="(e, i) in results" :key="`${e.tripId}-${e.date}-${i}`">
         <router-link :to="{ path: `/trip/${e.tripId}/journal`, query: { date: e.date } }">
           <strong>{{ e.stopName }}</strong>
-          <span>{{ e.tripName }} · {{ dayLabel(e.date) }} · {{ e.checked ? '✔' : '略過' }}</span>
+          <span>{{ e.tripName }} · {{ dayLabel(e.date) }} · {{ e.checked ? '✔' : '未打卡' }}</span>
         </router-link>
       </li>
     </ul>

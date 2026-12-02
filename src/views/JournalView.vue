@@ -64,8 +64,9 @@ watch([loaded, dates], async ([isLoaded, ds]) => {
 
 const journals = computed(() => {
   const m = new Map<string, JournalDay>()
+  const today = trip.value ? formatInTimeZone(new Date(), trip.value.timeZone, 'yyyy-MM-dd') : ''
   for (const [date, d] of days.value) {
-    try { m.set(date, journalDay(d)) } catch (err) { console.error(`journalDay ${date}`, err) }
+    try { m.set(date, journalDay(d, today)) } catch (err) { console.error(`journalDay ${date}`, err) }
   }
   return m
 })

@@ -46,7 +46,7 @@ describe('readTripDays', () => {
   it('missing date yields empty data without rejecting', async () => {
     const r = await readTripDays(db, tripId, [DATES[0], '2027-06-01'])
     expect(r[0].day).not.toBeNull()
-    expect(r[1]).toEqual({ date: '2027-06-01', day: null, routes: [], stops: [], checkins: [], photos: [] })
+    expect(r[1]).toEqual({ date: '2027-06-01', day: null, routes: [], stops: [], checkins: [], photos: [], failed: false })
   })
 
   it('a denied read yields empty days, resolves, and logs', async () => {
@@ -55,7 +55,7 @@ describe('readTripDays', () => {
       const stranger = dbAs(env, 'stranger@x.com')
       const r = await readTripDays(stranger, tripId, DATES)
       expect(r.map((d) => d.date)).toEqual(DATES)
-      for (const d of r) expect(d).toEqual({ date: d.date, day: null, routes: [], stops: [], checkins: [], photos: [] })
+      for (const d of r) expect(d).toEqual({ date: d.date, day: null, routes: [], stops: [], checkins: [], photos: [], failed: true })
       expect(spy).toHaveBeenCalledTimes(DATES.length)
     } finally {
       spy.mockRestore()

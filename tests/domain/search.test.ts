@@ -9,7 +9,7 @@ const stop = (id: string, routeId: string, name: string, note = ''): Stop => ({
   id, routeId, order: 0, name, plannedTime: null, note, lat: null, lng: null, candidateId: null, originStopId: null,
 })
 const data = (date: string, stops: Stop[], checked: Stop[] = []): TripDayData => ({
-  date, day: null, routes: [], stops, photos: [],
+  date, day: null, routes: [], stops, photos: [], failed: false,
   checkins: checked.map((s) => ({ id: checkinId(s.routeId, s.id), routeId: s.routeId, stopId: s.id, userEmail: 'a@b.c', time: new Date() })),
 })
 

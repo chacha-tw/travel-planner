@@ -18,21 +18,30 @@ const photo = (id: string, stopId: string | null, min = 0): Photo => ({
   id, driveFileId: `f${id}`, stopId, uploadedBy: 'a@b.c', createdAt: new Date(T.getTime() + min * 60000),
 })
 const data = (p: Partial<TripDayData>): TripDayData => ({
-  date: '2027-05-12', day: null, routes: [route('main')], stops: [], checkins: [], photos: [], ...p,
+  date: '2027-05-12', day: null, routes: [route('main')], stops: [], checkins: [], photos: [], failed: false, ...p,
 })
 const A = stop('A', 'main', 1)
 const B = stop('B', 'main', 2)
 const C = stop('C', 'main', 3)
 
+const jd = (d: TripDayData) => journalDay(d, '2027-05-13')
+
 describe('journalDay', () => {
+  it('only marks skipped when the day is before today', () => {
+    const d = data({ stops: [A, B], checkins: [checkin(A)] })
+    expect(journalDay(d, '2027-05-13').planned.map((p) => p.skipped)).toEqual([false, true])
+    expect(journalDay(d, '2027-05-12').planned.map((p) => p.skipped)).toEqual([false, false])
+    expect(journalDay(d, '2027-05-11').planned.map((p) => p.skipped)).toEqual([false, false])
+  })
+
   it('marks unchecked main stop as skipped', () => {
-    const j = journalDay(data({ stops: [A, B, C], checkins: [checkin(A), checkin(C)] }))
+    const j = jd(data({ stops: [A, B, C], checkins: [checkin(A), checkin(C)] }))
     expect(j.planned.map((p) => [p.stop.id, p.skipped])).toEqual([['A', false], ['B', true], ['C', false]])
   })
 
   it('branch copy checked-in counts as visited', () => {
     const Cp = stop('Cp', 'rain', 1, { name: 'C', originStopId: 'C' })
-    const j = journalDay(data({
+    const j = jd(data({
       routes: [route('main'), route('rain', '雨天', 'main', 'A')],
       stops: [A, B, C, Cp], checkins: [checkin(A, 1), checkin(Cp, 2)],
     }))
@@ -43,7 +52,7 @@ describe('journalDay', () => {
 
   it('legacy copy without originStopId matches by name', () => {
     const Cp = stop('Cp', 'rain', 1, { name: 'C' })
-    const j = journalDay(data({
+    const j = jd(data({
       routes: [route('main'), route('rain', '雨天', 'main', 'A')], stops: [A, C, Cp], checkins: [checkin(Cp)],
     }))
     expect(j.planned.find((p) => p.stop.id === 'C')!.skipped).toBe(false)
@@ -52,7 +61,7 @@ describe('journalDay', () => {
   it('copy of a legacy copy resolves through the chain', () => {
     const C1 = stop('C1', 'b1', 1, { name: 'C' })
     const C2 = stop('C2', 'b2', 1, { name: 'C', originStopId: 'C1' })
-    const j = journalDay(data({
+    const j = jd(data({
       routes: [route('main'), route('b1', 'b1', 'main', 'A'), route('b2', 'b2', 'b1', 'X')],
       stops: [A, C, C1, C2], checkins: [checkin(C2)],
     }))
@@ -61,14 +70,14 @@ describe('journalDay', () => {
 
   it('same name does not rescue when copy has an origin elsewhere', () => {
     const Cp = stop('Cp', 'rain', 1, { name: 'C', originStopId: 'Z' })
-    const j = journalDay(data({
+    const j = jd(data({
       routes: [route('main'), route('rain', '雨天', 'main', 'A')], stops: [A, C, Cp], checkins: [checkin(Cp)],
     }))
     expect(j.planned.find((p) => p.stop.id === 'C')!.skipped).toBe(true)
   })
 
   it('actual sorted by check-in time and skips orphan check-ins', () => {
-    const j = journalDay(data({
+    const j = jd(data({
       stops: [A, B, C],
       checkins: [checkin(C, 1), checkin(A, 5), checkin(B, 3), { ...checkin(A), id: 'main_gone', stopId: 'gone' }],
     }))
@@ -76,7 +85,7 @@ describe('journalDay', () => {
   })
 
   it('photos of checked stops attach; others go to otherPhotos', () => {
-    const j = journalDay(data({
+    const j = jd(data({
       stops: [A, B], checkins: [checkin(A)],
       photos: [photo('1', 'A', 1), photo('3', 'B', 3), photo('2', null, 2), photo('4', 'ghost', 4)],
     }))
@@ -85,7 +94,7 @@ describe('journalDay', () => {
   })
 
   it('counts', () => {
-    const j = journalDay(data({ stops: [A, B, C], checkins: [checkin(A), checkin(C)] }))
+    const j = jd(data({ stops: [A, B, C], checkins: [checkin(A), checkin(C)] }))
     expect(j.plannedCount).toBe(3)
     expect(j.actualCount).toBe(2)
   })

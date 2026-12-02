@@ -14,7 +14,7 @@ const mkDay = (over: Partial<TripDayData> = {}): TripDayData => ({
     { id: 's1', routeId: 'main', order: 1, name: '淺草寺', plannedTime: null, note: '買伴手禮, 吃"炸肉餅"', lat: null, lng: null, candidateId: null, originStopId: null },
     { id: 's2', routeId: 'r2', order: 1, name: '博物館', plannedTime: null, note: '', lat: null, lng: null, candidateId: null, originStopId: null },
   ],
-  checkins: [], photos: [], ...over,
+  checkins: [], photos: [], failed: false, ...over,
 })
 
 describe('exportCsv', () => {
