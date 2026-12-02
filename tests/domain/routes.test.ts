@@ -81,7 +81,7 @@ describe('plusAction', () => {
 })
 
 describe('canEditRoute', () => {
-  const day: Day = { date: '2026-01-02', adoptedRouteId: 'main', lockAt: new Date('2026-01-02T00:00:00Z') }
+  const day: Day = { date: '2026-01-02', adoptedRouteId: 'main', coverPhotoId: null, lockAt: new Date('2026-01-02T00:00:00Z') }
   it('main editable only before lockAt', () => {
     expect(canEditRoute('main', day, new Date(day.lockAt.getTime() - 1))).toBe(true)
     expect(canEditRoute('main', day, day.lockAt)).toBe(false)

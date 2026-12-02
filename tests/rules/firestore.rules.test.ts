@@ -117,6 +117,9 @@ describe('days update', () => {
   it('member can change adoptedRouteId', async () => {
     await assertSucceeds(updateDoc(doc(dbAs(env, FRIEND), 'trips', TRIP, 'days', FUTURE_DAY), { adoptedRouteId: 'r1' }))
   })
+  it('member can change coverPhotoId', async () => {
+    await assertSucceeds(updateDoc(doc(dbAs(env, FRIEND), 'trips', TRIP, 'days', FUTURE_DAY), { coverPhotoId: 'p1' }))
+  })
   it('changing lockAt fails', async () => {
     await assertFails(updateDoc(doc(dbAs(env, FRIEND), 'trips', TRIP, 'days', FUTURE_DAY),
       { lockAt: Timestamp.fromDate(new Date('2100-01-01T00:00:00Z')) }))
@@ -165,5 +168,52 @@ describe('checkins', () => {
   it('member can delete a checkin', async () => {
     await seed(async (db) => { await setDoc(path(db, 'main_s1'), checkin(OWNER)) })
     await assertSucceeds(deleteDoc(path(dbAs(env, FRIEND), 'main_s1')))
+  })
+})
+
+describe('photos', () => {
+  const photoCol = (email: string) => collection(dbAs(env, email), 'trips', TRIP, 'days', FUTURE_DAY, 'photos')
+  const photoDoc = (email: string, id: string) => doc(photoCol(email), id)
+  const data = (uploadedBy: string) => ({ driveFileId: 'f1', stopId: null, uploadedBy, createdAt: Timestamp.now() })
+  const seedPhoto = (uploadedBy = FRIEND) => seed(async (db) => {
+    await setDoc(doc(db, 'trips', TRIP, 'days', FUTURE_DAY, 'photos', 'p1'), data(uploadedBy))
+  })
+
+  it('member can create own photo', async () => {
+    await assertSucceeds(setDoc(photoDoc(FRIEND, 'p1'), data(FRIEND)))
+  })
+  it('create with stopId string succeeds', async () => {
+    await assertSucceeds(setDoc(photoDoc(FRIEND, 'p1'), { ...data(FRIEND), stopId: 's1' }))
+  })
+  it('create with someone else as uploadedBy fails', async () => {
+    await assertFails(setDoc(photoDoc(FRIEND, 'p1'), data(OWNER)))
+  })
+  it('create with non-string driveFileId fails', async () => {
+    await assertFails(setDoc(photoDoc(FRIEND, 'p1'), { ...data(FRIEND), driveFileId: 1 }))
+  })
+  it('non-member cannot create or read', async () => {
+    await seedPhoto()
+    await assertFails(setDoc(photoDoc(STRANGER, 'p2'), data(STRANGER)))
+    await assertFails(getDocs(photoCol(STRANGER)))
+  })
+  it('member can read', async () => {
+    await seedPhoto()
+    await assertSucceeds(getDocs(photoCol(OWNER)))
+  })
+  it('update fails', async () => {
+    await seedPhoto()
+    await assertFails(updateDoc(photoDoc(FRIEND, 'p1'), { stopId: 's2' }))
+  })
+  it('uploader can delete', async () => {
+    await seedPhoto()
+    await assertSucceeds(deleteDoc(photoDoc(FRIEND, 'p1')))
+  })
+  it('owner can delete another member photo', async () => {
+    await seedPhoto()
+    await assertSucceeds(deleteDoc(photoDoc(OWNER, 'p1')))
+  })
+  it('other member cannot delete', async () => {
+    await seedPhoto(OWNER)
+    await assertFails(deleteDoc(photoDoc(FRIEND, 'p1')))
   })
 })

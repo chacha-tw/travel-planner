@@ -20,7 +20,8 @@ function dayRef(db: Firestore, tripId: string, date: string) {
 function toDay(snap: DocumentSnapshot): Day | null {
   const d = snap.data(READ)
   if (!d) return null
-  return { date: snap.id, adoptedRouteId: d.adoptedRouteId, lockAt: d.lockAt.toDate() }
+  return { date: snap.id, adoptedRouteId: d.adoptedRouteId, lockAt: d.lockAt.toDate(),
+    coverPhotoId: d.coverPhotoId ?? null }
 }
 
 function toRoute(snap: QueryDocumentSnapshot): Route {
@@ -44,7 +45,7 @@ function toCheckin(snap: QueryDocumentSnapshot): Checkin {
   return { id: snap.id, routeId: d.routeId, stopId: d.stopId, userEmail: d.userEmail, time: d.time.toDate() }
 }
 
-const SUBCOLLECTIONS = ['routes', 'stops', 'checkins'] as const
+const SUBCOLLECTIONS = ['routes', 'stops', 'checkins', 'photos'] as const
 
 /**
  * 監聽 day 與 routes、stops、checkins；四者都收到第一次快照後才開始回呼。

@@ -2,7 +2,8 @@ export const MAIN_ROUTE_ID = 'main'
 export type RouteType = 'main' | 'branch'
 export interface Trip { id: string; name: string; startDate: string; endDate: string; timeZone: string;
   ownerEmail: string; memberEmails: string[]; calendarId: string | null; driveFolderId: string | null }
-export interface Day { date: string; adoptedRouteId: string; lockAt: Date }
+export interface Day { date: string; adoptedRouteId: string; lockAt: Date; coverPhotoId: string | null }
+export interface Photo { id: string; driveFileId: string; stopId: string | null; uploadedBy: string; createdAt: Date }
 export interface Route { id: string; type: RouteType; name: string; parentRouteId: string | null;
   forkAfterStopId: string | null; createdBy: string; createdAt: Date }
 export interface Stop { id: string; routeId: string; order: number; name: string; plannedTime: string | null;

@@ -9,6 +9,9 @@ const LABELS: Record<string, string> = {
   setAdoptedRoute: '切換採用路線',
   checkIn: '打卡',
   undoCheckIn: '取消打卡',
+  addPhoto: '新增照片',
+  deletePhoto: '刪除照片',
+  setCoverPhoto: '設定封面',
 }
 
 /**

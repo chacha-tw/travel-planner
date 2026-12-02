@@ -55,7 +55,7 @@ service cloud.firestore {
         allow read: if isMember(tripId);
         allow create: if isMemberAfter(tripId) && request.resource.data.lockAt is timestamp;
         allow update: if isMemberAfter(tripId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adoptedRouteId']);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adoptedRouteId', 'coverPhotoId']);
         allow delete: if false;
 
         match /routes/{routeId} {
@@ -81,6 +81,17 @@ service cloud.firestore {
             && request.resource.data.userEmail == email();
           allow update: if false;
           allow delete: if isMemberAfter(tripId);
+        }
+
+        match /photos/{photoId} {
+          allow read: if isMember(tripId);
+          allow create: if isMemberAfter(tripId)
+            && request.resource.data.uploadedBy == email()
+            && request.resource.data.driveFileId is string
+            && (request.resource.data.stopId == null || request.resource.data.stopId is string);
+          allow update: if false;
+          allow delete: if isMemberAfter(tripId)
+            && (resource.data.uploadedBy == email() || get(tripPath(tripId)).data.ownerEmail == email());
         }
       }
     }
