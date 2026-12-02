@@ -27,10 +27,22 @@ export function journalDay(d: TripDayData): JournalDay {
       photos: photosOfStop(d.photos, stop.id),
     }))
 
-  const visitedOrigins = new Set(actual.map((a) => a.stop.originStopId).filter((x): x is string => x !== null))
-  const legacyNames = new Set(
-    actual.filter((a) => a.stop.originStopId === null && a.stop.routeId !== MAIN_ROUTE_ID).map((a) => a.stop.name),
-  )
+  // 沿 originStopId 往回找：到主線站就是它的來源；停在沒有來源的分支站（舊資料）就用該站同名判斷。
+  const visitedOrigins = new Set<string>()
+  const legacyNames = new Set<string>()
+  for (const { stop } of actual) {
+    if (stop.routeId === MAIN_ROUTE_ID) continue
+    let cur: Stop = stop
+    const seen = new Set<string>()
+    while (cur.originStopId !== null && !seen.has(cur.id)) {
+      seen.add(cur.id)
+      const next = stopById.get(cur.originStopId)
+      if (!next) break
+      if (next.routeId === MAIN_ROUTE_ID) { visitedOrigins.add(next.id); cur = next; break }
+      cur = next
+    }
+    if (cur.routeId !== MAIN_ROUTE_ID && cur.originStopId === null) legacyNames.add(cur.name)
+  }
   const hasMain = d.routes.some((r) => r.id === MAIN_ROUTE_ID)
   const planned = (hasMain ? resolveRouteStops(MAIN_ROUTE_ID, d.routes, d.stops) : []).map(({ stop }) => ({
     stop,

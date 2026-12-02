@@ -49,6 +49,16 @@ describe('journalDay', () => {
     expect(j.planned.find((p) => p.stop.id === 'C')!.skipped).toBe(false)
   })
 
+  it('copy of a legacy copy resolves through the chain', () => {
+    const C1 = stop('C1', 'b1', 1, { name: 'C' })
+    const C2 = stop('C2', 'b2', 1, { name: 'C', originStopId: 'C1' })
+    const j = journalDay(data({
+      routes: [route('main'), route('b1', 'b1', 'main', 'A'), route('b2', 'b2', 'b1', 'X')],
+      stops: [A, C, C1, C2], checkins: [checkin(C2)],
+    }))
+    expect(j.planned.find((p) => p.stop.id === 'C')!.skipped).toBe(false)
+  })
+
   it('same name does not rescue when copy has an origin elsewhere', () => {
     const Cp = stop('Cp', 'rain', 1, { name: 'C', originStopId: 'Z' })
     const j = journalDay(data({

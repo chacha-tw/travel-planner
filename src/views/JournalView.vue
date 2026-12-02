@@ -45,14 +45,21 @@ let started = false
 watch([loaded, dates], async ([isLoaded, ds]) => {
   if (!isLoaded || started) return
   started = true
-  if (ds.length && trip.value) {
-    const list = await readTripDays(db, tripId, ds)
-    days.value = new Map(list.map((d) => [d.date, d]))
+  try {
+    if (ds.length && trip.value) {
+      const list = await readTripDays(db, tripId, ds)
+      days.value = new Map(list.map((d) => [d.date, d]))
+    }
+  } catch (err) {
+    console.error('journal load', err)
+  } finally {
     reading.value = false
+  }
+  if (ds.length && trip.value) {
     await nextTick()
     const target = scrollTarget(ds, trip.value.timeZone)
     if (target) document.getElementById(`day-${target}`)?.scrollIntoView()
-  } else reading.value = false
+  }
 }, { immediate: true })
 
 const journals = computed(() => {
