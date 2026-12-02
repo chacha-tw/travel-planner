@@ -53,7 +53,7 @@ function callerEmail(payload) {
 
 /** tripId / photoId 會拼進網址與資料夾名稱，只接受英數、底線、連字號。 */
 function checkId(id) {
-  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error('bad id');
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error('bad request');
 }
 
 function checkMember(trip, email) {
@@ -81,4 +81,38 @@ function dayFolderPath(tripName, tripId, date) {
 /** 檔案的上層資料夾必須包含這一天的資料夾，防止偽造的 driveFileId 刪到擁有者其他檔案。 */
 function checkFileInFolder(parentIds, dayFolderId) {
   if (parentIds.indexOf(dayFolderId) === -1) throw new Error('forbidden');
+}
+
+/**
+ * 刪 Drive 檔案的授權看「檔案上記錄的上傳者」（上傳時寫在檔案說明），不看 photo 文件：
+ * photo 文件是用戶端寫的，成員可以偽造 uploadedBy 是自己、driveFileId 指向別人的照片。
+ * 沒有記錄上傳者的檔案只有旅程擁有者能刪。
+ */
+function checkCanTrashFile(trip, fileUploader, email) {
+  var e = email.toLowerCase();
+  var up = typeof fileUploader === 'string' ? fileUploader.trim().toLowerCase() : '';
+  if (trip.ownerEmail.toLowerCase() === e) return;
+  if (!up || up !== e) throw new Error('forbidden');
+}
+
+/** 旅程資料夾以結尾的 `_{tripId}` 辨識，旅程改名後舊資料夾仍找得到。 */
+function isTripFolderName(name, tripId) {
+  var suffix = '_' + tripId;
+  return name.length > suffix.length && name.slice(-suffix.length) === suffix;
+}
+
+/** 解碼後的內容必須以 JPEG 開頭 FF D8 FF（GAS 的位元組是有號數，先 & 0xff）。 */
+function checkJpeg(bytes) {
+  if (!bytes || bytes.length < 3 ||
+      (bytes[0] & 0xff) !== 0xff || (bytes[1] & 0xff) !== 0xd8 || (bytes[2] & 0xff) !== 0xff) {
+    throw new Error('not image');
+  }
+}
+
+var PUBLIC_ERRORS = ['forbidden', 'bad date', 'bad request', 'not image'];
+
+/** 只把已知的錯誤碼回給呼叫者，其他一律 'server error'（細節只寫進記錄）。 */
+function publicError(err) {
+  var msg = err && typeof err === 'object' && typeof err.message === 'string' ? err.message : '';
+  return PUBLIC_ERRORS.indexOf(msg) !== -1 ? msg : 'server error';
 }

@@ -6,7 +6,12 @@ var FIRESTORE_DOCS = 'https://firestore.googleapis.com/v1/projects/travel-planne
 
 function doPost(e) {
   try {
-    var req = JSON.parse(e.postData.contents);
+    var req;
+    try {
+      req = JSON.parse(e.postData.contents);
+    } catch (err) {
+      throw new Error('bad request');
+    }
     checkId(req.tripId);
     if (typeof req.idToken !== 'string') throw new Error('forbidden');
 
@@ -15,67 +20,99 @@ function doPost(e) {
     var email = callerEmail(tokenPayload_(req.idToken));
     checkMember(trip, email);
     checkDate(trip, req.date);
-    var path = dayFolderPath(trip.name, req.tripId, req.date);
 
-    if (req.action === 'upload') return json_({ ok: true, driveFileId: upload_(path, req) });
+    if (req.action === 'upload') return json_({ ok: true, driveFileId: upload_(trip, email, req) });
     if (req.action === 'delete') {
-      deletePhoto_(trip, email, path, req);
+      deletePhoto_(trip, email, req);
       return json_({ ok: true });
     }
-    throw new Error('bad action');
+    throw new Error('bad request');
   } catch (err) {
-    return json_({ ok: false, error: String((err && err.message) || err) });
+    var code = publicError(err);
+    if (code === 'server error') console.error(err && err.stack ? err.stack : err);
+    return json_({ ok: false, error: code });
   }
 }
 
-function upload_(path, req) {
-  if (typeof req.base64 !== 'string' || !req.base64) throw new Error('bad file');
+function upload_(trip, email, req) {
+  if (typeof req.base64 !== 'string' || !req.base64) throw new Error('bad request');
+  var bytes;
+  try {
+    bytes = Utilities.base64Decode(req.base64);
+  } catch (err) {
+    throw new Error('not image');
+  }
+  checkJpeg(bytes);
   var name = typeof req.fileName === 'string' && req.fileName ? req.fileName.slice(0, 200) : 'photo.jpg';
+
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   var folder;
   try {
-    folder = findFolder_(path, true);
+    folder = dayFolder_(trip, req.tripId, req.date, true);
   } finally {
     lock.releaseLock();
   }
-  var blob = Utilities.newBlob(Utilities.base64Decode(req.base64), 'image/jpeg', name);
-  var file = folder.createFile(blob);
+  var file = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
+  file.setDescription(email); // 刪除時用來判斷誰上傳的（見 checkCanTrashFile）
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return file.getId();
 }
 
-function deletePhoto_(trip, email, path, req) {
+function deletePhoto_(trip, email, req) {
   checkId(req.photoId);
   var photoPath = 'trips/' + req.tripId + '/days/' + req.date + '/photos/' + req.photoId;
   var photo = parsePhotoDoc(firestoreGet_(photoPath, req.idToken));
   checkCanDelete(trip, photo, email);
 
-  var dayFolder = findFolder_(path, false);
-  if (!dayFolder) throw new Error('forbidden');
   var file;
   try {
     file = DriveApp.getFileById(photo.driveFileId);
   } catch (err) {
-    throw new Error('forbidden');
+    // 檔案已經不存在（或擁有者讀不到）：沒有東西可丟，回成功讓 App 刪掉 photo 文件。
+    // 這時已確認是成員、日期合法、photo 文件讀得到且呼叫者是其上傳者或擁有者。
+    return;
   }
+  var folder = dayFolder_(trip, req.tripId, req.date, false);
+  if (!folder) throw new Error('forbidden');
   var parentIds = [];
   var parents = file.getParents();
   while (parents.hasNext()) parentIds.push(parents.next().getId());
-  checkFileInFolder(parentIds, dayFolder.getId());
+  checkFileInFolder(parentIds, folder.getId());
+  // 授權看檔案上記錄的上傳者，不信任用戶端寫的 photo 文件。
+  checkCanTrashFile(trip, file.getDescription(), email);
   file.setTrashed(true);
 }
 
-/** 從「我的雲端硬碟」根目錄逐層找資料夾；create 為 true 時不存在就建立，否則回 null。 */
-function findFolder_(names, create) {
-  var folder = DriveApp.getRootFolder();
-  for (var i = 0; i < names.length; i++) {
-    var it = folder.getFoldersByName(names[i]);
-    if (it.hasNext()) folder = it.next();
-    else if (create) folder = folder.createFolder(names[i]);
-    else return null;
+/**
+ * 我的雲端硬碟/旅行手帳/{旅程名稱}_{tripId}/{date}。
+ * 旅程資料夾以 `_{tripId}` 結尾辨識（改名後仍找得到舊的）。create 為 false 時找不到回 null。
+ */
+function dayFolder_(trip, tripId, date, create) {
+  var path = dayFolderPath(trip.name, tripId, date);
+  var root = childFolder_(DriveApp.getRootFolder(), path[0], create);
+  if (!root) return null;
+
+  var tripFolder = null;
+  var it = root.getFolders();
+  while (it.hasNext()) {
+    var f = it.next();
+    if (isTripFolderName(f.getName(), tripId)) {
+      tripFolder = f;
+      break;
+    }
   }
-  return folder;
+  if (!tripFolder) {
+    if (!create) return null;
+    tripFolder = root.createFolder(path[1]);
+  }
+  return childFolder_(tripFolder, path[2], create);
+}
+
+function childFolder_(parent, name, create) {
+  var it = parent.getFoldersByName(name);
+  if (it.hasNext()) return it.next();
+  return create ? parent.createFolder(name) : null;
 }
 
 function firestoreGet_(docPath, idToken) {

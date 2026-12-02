@@ -15,6 +15,10 @@ type Gas = {
   checkCanDelete(trip: Trip, photo: PhotoMeta, email: string): void
   dayFolderPath(tripName: string, tripId: string, date: string): string[]
   checkFileInFolder(parentIds: string[], dayFolderId: string): void
+  checkCanTrashFile(trip: Trip, fileUploader: string, email: string): void
+  isTripFolderName(name: string, tripId: string): boolean
+  checkJpeg(bytes: number[]): void
+  publicError(err: unknown): string
 }
 
 const ctx: Record<string, unknown> = {}
@@ -79,7 +83,7 @@ describe('checkId', () => {
   it('accepts a Firestore auto id', () => { expect(() => gas.checkId('aB3_x-9ZqLmN0pQrStUv')).not.toThrow() })
   it('rejects path tricks and empty values', () => {
     for (const bad of ['', 't1/days/2027-05-10', '..', 't1?x=1', 't1#a', 'a b', 5, null]) {
-      expect(() => gas.checkId(bad)).toThrow('bad id')
+      expect(() => gas.checkId(bad)).toThrow('bad request')
     }
   })
 })
@@ -127,4 +131,57 @@ describe('checkFileInFolder', () => {
   it('passes when the day folder is a parent', () => { expect(() => gas.checkFileInFolder(['f1', 'f2'], 'f2')).not.toThrow() })
   it('rejects a file elsewhere', () => { expect(() => gas.checkFileInFolder(['root'], 'f2')).toThrow('forbidden') })
   it('rejects a file with no parents', () => { expect(() => gas.checkFileInFolder([], 'f2')).toThrow('forbidden') })
+})
+
+describe('checkCanTrashFile', () => {
+  it('the file uploader may trash it (case-insensitive)', () => {
+    expect(() => gas.checkCanTrashFile(trip, 'Mem@x.com', 'mem@x.com')).not.toThrow()
+  })
+  it('the trip owner may trash it', () => { expect(() => gas.checkCanTrashFile(trip, 'mem@x.com', 'owner@x.com')).not.toThrow() })
+  it('attack: photo doc claims caller uploaded it, but the file was uploaded by someone else', () => {
+    const forgedDoc = { driveFileId: 'victimFile', uploadedBy: 'evil@x.com' }
+    const t = { ...trip, memberEmails: [...trip.memberEmails, 'evil@x.com'] }
+    expect(() => gas.checkCanDelete(t, forgedDoc, 'evil@x.com')).not.toThrow()
+    expect(() => gas.checkCanTrashFile(t, 'mem@x.com', 'evil@x.com')).toThrow('forbidden')
+  })
+  it('a file with no recorded uploader is owner-only', () => {
+    expect(() => gas.checkCanTrashFile(trip, '', 'mem@x.com')).toThrow('forbidden')
+    expect(() => gas.checkCanTrashFile(trip, '', 'owner@x.com')).not.toThrow()
+  })
+})
+
+describe('isTripFolderName', () => {
+  it('matches {name}_{tripId}', () => { expect(gas.isTripFolderName('京都_abc', 'abc')).toBe(true) })
+  it('still matches after the trip is renamed', () => { expect(gas.isTripFolderName('舊名字_abc', 'abc')).toBe(true) })
+  it('names containing underscores still match by suffix', () => { expect(gas.isTripFolderName('a_b_abc', 'abc')).toBe(true) })
+  it('does not match another trip id that merely ends the same', () => {
+    expect(gas.isTripFolderName('x_abc', 'bc')).toBe(false)
+    expect(gas.isTripFolderName('abc', 'abc')).toBe(false)
+    expect(gas.isTripFolderName('x_abc_', 'abc')).toBe(false)
+  })
+})
+
+describe('checkJpeg', () => {
+  it('accepts JPEG magic bytes (unsigned or GAS signed bytes)', () => {
+    expect(() => gas.checkJpeg([0xff, 0xd8, 0xff, 0xe0, 0])).not.toThrow()
+    expect(() => gas.checkJpeg([-1, -40, -1, -32, 0])).not.toThrow()
+  })
+  it('rejects other content', () => {
+    expect(() => gas.checkJpeg([0x89, 0x50, 0x4e, 0x47])).toThrow('not image')
+    expect(() => gas.checkJpeg([0xff, 0xd8])).toThrow('not image')
+    expect(() => gas.checkJpeg([])).toThrow('not image')
+  })
+})
+
+describe('publicError', () => {
+  it('passes known codes through', () => {
+    for (const code of ['forbidden', 'bad date', 'bad request', 'not image']) {
+      expect(gas.publicError(new Error(code))).toBe(code)
+    }
+  })
+  it('hides everything else', () => {
+    expect(gas.publicError(new Error('Exception: Service error: Drive quota at /Users/x'))).toBe('server error')
+    expect(gas.publicError('forbidden')).toBe('server error')
+    expect(gas.publicError(null)).toBe('server error')
+  })
 })
