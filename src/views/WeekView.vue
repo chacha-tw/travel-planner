@@ -42,13 +42,21 @@ watch([loaded, dates], async ([isLoaded, ds]) => {
   reading.value = false
 }, { immediate: true })
 
-function summary(date: string) {
-  const d = days.value.get(date)
-  return d ? daySummary(d) : null
-}
+const summaries = computed(() => {
+  const m = new Map<string, ReturnType<typeof daySummary>>()
+  for (const [date, d] of days.value) {
+    try { m.set(date, daySummary(d)) } catch (err) { console.error(`daySummary ${date}`, err) }
+  }
+  return m
+})
 function timeText(date: string, plannedTime: string | null): string {
   if (!plannedTime || !trip.value) return ''
-  return `${plannedTime}${taipeiSuffix(plannedInstant(date, plannedTime, trip.value.timeZone), trip.value.timeZone)} `
+  try {
+    const tz = trip.value.timeZone
+    return `${plannedTime}${taipeiSuffix(plannedInstant(date, plannedTime, tz), tz)} `
+  } catch {
+    return `${plannedTime} `
+  }
 }
 </script>
 
@@ -64,18 +72,17 @@ function timeText(date: string, plannedTime: string | null): string {
       <section v-for="(week, i) in weeks" :key="week[0]">
         <h2>第 {{ i + 1 }} 週</h2>
         <router-link v-for="date in week" :key="date" class="day" :to="`/trip/${tripId}/day/${date}`">
-          <template v-for="s in [summary(date)]" :key="date">
-            <img v-if="s?.cover" class="cover" loading="lazy" alt="" :src="driveThumbUrl(s.cover.driveFileId, 400)" />
-            <div class="body">
-              <strong>{{ dayLabel(date) }}</strong>
-              <span v-if="s?.adoptedRouteName" class="tag">採用：{{ s.adoptedRouteName }}</span>
-              <span v-if="s && s.branchCount > 0" class="tag">分支 {{ s.branchCount }} 條</span>
-              <ul v-if="s && s.stops.length">
-                <li v-for="(st, j) in s.stops" :key="j">{{ timeText(date, st.plannedTime) }}{{ st.name }}</li>
-              </ul>
-              <p v-else-if="s" class="empty">尚無行程</p>
-            </div>
-          </template>
+          <img v-if="summaries.get(date)?.cover" class="cover" loading="lazy" alt=""
+            :src="driveThumbUrl(summaries.get(date)!.cover!.driveFileId, 400)" />
+          <div class="body">
+            <strong>{{ dayLabel(date) }}</strong>
+            <span v-if="summaries.get(date)?.adoptedRouteName" class="tag">採用：{{ summaries.get(date)!.adoptedRouteName }}</span>
+            <span v-if="(summaries.get(date)?.branchCount ?? 0) > 0" class="tag">分支 {{ summaries.get(date)!.branchCount }} 條</span>
+            <ul v-if="summaries.get(date)?.stops.length">
+              <li v-for="(st, j) in summaries.get(date)!.stops" :key="j">{{ timeText(date, st.plannedTime) }}{{ st.name }}</li>
+            </ul>
+            <p v-else-if="summaries.get(date)" class="empty">尚無行程</p>
+          </div>
         </router-link>
       </section>
     </template>

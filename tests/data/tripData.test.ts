@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { vi, afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { waitForPendingWrites, type Firestore } from 'firebase/firestore'
 import { dbAs, seedAdmin, setupEnv } from '../helpers/emulator'
@@ -47,5 +47,18 @@ describe('readTripDays', () => {
     const r = await readTripDays(db, tripId, [DATES[0], '2027-06-01'])
     expect(r[0].day).not.toBeNull()
     expect(r[1]).toEqual({ date: '2027-06-01', day: null, routes: [], stops: [], checkins: [], photos: [] })
+  })
+
+  it('a denied read yields empty days, resolves, and logs', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const stranger = dbAs(env, 'stranger@x.com')
+      const r = await readTripDays(stranger, tripId, DATES)
+      expect(r.map((d) => d.date)).toEqual(DATES)
+      for (const d of r) expect(d).toEqual({ date: d.date, day: null, routes: [], stops: [], checkins: [], photos: [] })
+      expect(spy).toHaveBeenCalledTimes(DATES.length)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
