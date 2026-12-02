@@ -59,7 +59,7 @@
  GAS 定時觸發器 ── 讀 Firestore → 寫入共用 Google 日曆（行程提醒）
 
  本機批次腳本 (開發者電腦)
-   Firecrawl 自架 (Docker) → 抽取實體 → 地理編碼 → 寫入 Firestore 候選清單
+   Firecrawl Local (單一執行檔) → 抽取實體 → 地理編碼 → 寫入 Firestore 候選清單
 ```
 
 ## 6. 功能設計
@@ -129,7 +129,9 @@
 
 ### 6.8 參考資料：候選地點清單
 - 開發者在自己電腦上執行批次腳本：
-  1. 輸入地區名稱和文章網址（或搜尋關鍵字），用自架的 Firecrawl 抓成 Markdown。
+  1. 輸入地區名稱和文章網址，用 **Firecrawl Local**（單一執行檔，`cargo install firecrawl-local`，不需要 Docker、資料庫或 API key）的 `scrape` / `crawl` 抓成 Markdown。需要 JS 才能顯示內容的頁面要另外安裝 Chrome。
+     - 注意：Firecrawl Local 的「搜尋」功能會轉送到 Firecrawl 雲端（免金鑰時有頻率限制），所以以「提供文章網址」為主，或從某個旅遊部落格的列表頁用 `crawl` 往下抓。
+     - 注意：官方文件只列出 macOS 和 Linux 的安裝方式，Windows 未確認，需要先實測（退路：在 WSL 裡執行）。
   2. 抽出實體，分成景點、餐廳、飲料店、飯店四類，統計出現次數和來源文章。
   3. 用 Nominatim（OpenStreetMap 的免費地理編碼服務，每秒限 1 次）查座標。
   4. 寫入 Firestore 該旅程的候選清單。
