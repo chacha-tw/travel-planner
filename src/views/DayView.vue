@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { formatInTimeZone } from 'date-fns-tz'
 import { db } from '../firebase/app'
@@ -14,10 +14,11 @@ import {
 import { checkedStopIds, nextBranchName, stopRows, type StopRow } from '../domain/dayView'
 import { MAIN_ROUTE_ID, type Photo, type ResolvedStop, type StopDraft, type Trip } from '../domain/types'
 import {
-  canDeletePhoto, canDeleteStop, coverPhoto, driveThumbUrl, photosOfStop, uploadFailureText, uploadProgressText,
+  canDeletePhoto, canDeleteStop, coverPhoto, driveThumbUrl, jpgFileName, photosOfStop, uploadFailureText, uploadProgressText,
 } from '../domain/photos'
 import { addPhotoDoc, deletePhotoDoc, setCoverPhoto, watchPhotos } from '../data/photos'
 import { compressImage } from '../photos/compress'
+import { photosEnabled } from '../photos/config'
 import { deletePhotoFile, uploadPhotoFile } from '../photos/service'
 import PhotoStrip from '../components/PhotoStrip.vue'
 import PhotoViewer from '../components/PhotoViewer.vue'
@@ -222,7 +223,7 @@ async function onFilesChosen(e: Event) {
     photoMsg.value = uploadProgressText(i + 1, files.length)
     try {
       const blob = await compressImage(files[i])
-      const driveFileId = await uploadPhotoFile({ tripId, date, blob, fileName: files[i].name })
+      const driveFileId = await uploadPhotoFile({ tripId, date, blob, fileName: jpgFileName(files[i].name) })
       addPhotoDoc(db, tripId, date, { driveFileId, stopId, uploadedBy: email.value })
     } catch (err) {
       console.error('upload photo', err)
@@ -236,6 +237,8 @@ async function onFilesChosen(e: Event) {
 /** 檢視器：哪一組照片（站點 id 或 null＝其他）與起始索引。 */
 const viewer = ref<{ stopId: string | null; index: number } | null>(null)
 const viewerPhotos = computed(() => (viewer.value ? photosOfStop(photos.value, viewer.value.stopId) : []))
+// 最後一張被刪掉時檢視器會被 v-if 卸載，要一併清掉 viewer，以免之後加照片又自己打開。
+watch(() => viewerPhotos.value.length, (n) => { if (n === 0) viewer.value = null })
 function canDelete(p: Photo): boolean {
   return !!trip.value && !!email.value && canDeletePhoto(p, trip.value, email.value)
 }
@@ -294,13 +297,13 @@ async function removePhoto(p: Photo) {
       <section class="others">
         <h2>當天其他照片</h2>
         <PhotoStrip :photos="otherPhotos" @open="(index) => (viewer = { stopId: null, index })" />
-        <button class="addphoto" :disabled="uploading" @click="pickPhotos(null)">＋ 加照片</button>
+        <button v-if="photosEnabled()" class="addphoto" :disabled="uploading" @click="pickPhotos(null)">＋ 加照片</button>
       </section>
       <p v-if="photoMsg" class="banner photomsg" role="status">{{ photoMsg }}</p>
       <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onFilesChosen" />
       <PhotoViewer
         v-if="viewer && viewerPhotos.length" :photos="viewerPhotos" :start-index="viewer.index"
-        :can-delete="canDelete" :busy="deleting" :cover-id="cover?.id ?? null"
+        :can-delete="(p) => photosEnabled() && canDelete(p)" :busy="deleting" :cover-id="cover?.id ?? null"
         @close="viewer = null" @delete="removePhoto" @set-cover="setCover"
       />
       <button class="plus" aria-label="新增站點" @click="plus">＋</button>

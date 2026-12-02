@@ -12,6 +12,7 @@ import type { StopRow } from '../domain/dayView'
 import { plannedInstant, taipeiSuffix } from '../domain/zones'
 import type { Photo } from '../domain/types'
 import PhotoStrip from './PhotoStrip.vue'
+import { photosEnabled } from '../photos/config'
 
 const props = defineProps<{
   row: StopRow; date: string; timeZone: string; editable: boolean; canMoveUp: boolean; canMoveDown: boolean; forkPoint: boolean; photos: Photo[]
@@ -75,7 +76,7 @@ const taipei = computed(() => {
           <button @click="closeMenu(); emit('remove')">刪除</button>
         </template>
         <small v-else-if="editable" class="hint">此站是分支的岔出點，無法刪除或移動</small>
-        <button @click="closeMenu(); emit('addPhoto')">📷 加照片</button>
+        <button v-if="photosEnabled()" @click="closeMenu(); emit('addPhoto')">📷 加照片</button>
         <button @click="closeMenu(); emit('fork')">從這裡開新分支</button>
       </span>
     </span>

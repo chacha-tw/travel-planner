@@ -36,6 +36,7 @@ function doPost(e) {
 
 function upload_(trip, email, req) {
   if (typeof req.base64 !== 'string' || !req.base64) throw new Error('bad request');
+  checkSize(req.base64);
   var bytes;
   try {
     bytes = Utilities.base64Decode(req.base64);

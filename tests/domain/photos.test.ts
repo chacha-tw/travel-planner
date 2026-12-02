@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canDeletePhoto, canDeleteStop, coverPhoto, driveThumbUrl, fitWithin, photosOfStop, uploadFailureText, uploadProgressText } from '../../src/domain/photos'
+import { canDeletePhoto, canDeleteStop, coverPhoto, driveThumbUrl, fitWithin, jpgFileName, photosOfStop, uploadFailureText, uploadProgressText } from '../../src/domain/photos'
 import type { Photo, Trip } from '../../src/domain/types'
 
 const photo = (id: string, iso: string, over: Partial<Photo> = {}): Photo => ({
@@ -57,5 +57,16 @@ describe('upload messages', () => {
   it('failure text is empty when none failed', () => {
     expect(uploadFailureText(0)).toBe('')
     expect(uploadFailureText(3)).toBe('3 張上傳失敗，請稍後再試')
+  })
+})
+
+describe('jpgFileName', () => {
+  it('replaces the extension with .jpg', () => {
+    expect(jpgFileName('IMG_1234.HEIC')).toBe('IMG_1234.jpg')
+    expect(jpgFileName('a.b.png')).toBe('a.b.jpg')
+  })
+  it('appends .jpg when there is no extension', () => {
+    expect(jpgFileName('IMG_1234')).toBe('IMG_1234.jpg')
+    expect(jpgFileName('')).toBe('photo.jpg')
   })
 })

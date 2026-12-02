@@ -109,7 +109,14 @@ function checkJpeg(bytes) {
   }
 }
 
-var PUBLIC_ERRORS = ['forbidden', 'bad date', 'bad request', 'not image'];
+var MAX_BASE64_CHARS = 4000000;
+
+/** base64 字串太長就拒絕（前端壓縮後約 1MB，這是防濫用上限）。 */
+function checkSize(base64) {
+  if (typeof base64 !== 'string' || base64.length > MAX_BASE64_CHARS) throw new Error('too large');
+}
+
+var PUBLIC_ERRORS = ['forbidden', 'bad date', 'bad request', 'not image', 'too large'];
 
 /** 只把已知的錯誤碼回給呼叫者，其他一律 'server error'（細節只寫進記錄）。 */
 function publicError(err) {

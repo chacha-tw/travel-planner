@@ -32,6 +32,12 @@ export function fitWithin(w: number, h: number, max = 1600): { width: number; he
   return { width: Math.round(w * scale), height: Math.round(h * scale) }
 }
 
+/** 壓縮後一律是 JPEG，檔名副檔名改成 .jpg；沒有副檔名就加上。 */
+export function jpgFileName(name: string): string {
+  const base = name.replace(/\.[^.]*$/, '')
+  return `${base || 'photo'}.jpg`
+}
+
 export function uploadProgressText(i: number, n: number): string {
   return `上傳中 ${i}/${n}`
 }

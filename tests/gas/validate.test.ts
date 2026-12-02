@@ -19,6 +19,7 @@ type Gas = {
   isTripFolderName(name: string, tripId: string): boolean
   checkJpeg(bytes: number[]): void
   publicError(err: unknown): string
+  checkSize(base64: string): void
 }
 
 const ctx: Record<string, unknown> = {}
@@ -175,7 +176,7 @@ describe('checkJpeg', () => {
 
 describe('publicError', () => {
   it('passes known codes through', () => {
-    for (const code of ['forbidden', 'bad date', 'bad request', 'not image']) {
+    for (const code of ['forbidden', 'bad date', 'bad request', 'not image', 'too large']) {
       expect(gas.publicError(new Error(code))).toBe(code)
     }
   })
@@ -184,4 +185,9 @@ describe('publicError', () => {
     expect(gas.publicError('forbidden')).toBe('server error')
     expect(gas.publicError(null)).toBe('server error')
   })
+})
+
+describe('checkSize', () => {
+  it('accepts up to 4,000,000 chars', () => { expect(() => gas.checkSize('a'.repeat(4000000))).not.toThrow() })
+  it('rejects longer', () => { expect(() => gas.checkSize('a'.repeat(4000001))).toThrow('too large') })
 })
