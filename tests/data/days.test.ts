@@ -41,6 +41,31 @@ function waitBundle(d: Firestore, pred: (b: DayBundle) => boolean): Promise<DayB
   })
 }
 
+/** 呼叫須在 50ms 內返回（寫入不等待伺服器）。 */
+function timed<T>(f: () => T): T {
+  const t0 = performance.now()
+  const r = f()
+  expect(performance.now() - t0).toBeLessThan(50)
+  return r
+}
+
+/**
+ * 模擬器在 disableNetwork 斷掉 listen stream 之後，同一 project 下一次 clearFirestore 會回 500，
+ * 所以離線測試在獨立的 project 中執行。
+ */
+async function withOfflineEnv(fn: () => Promise<void>): Promise<void> {
+  const offlineEnv = await setupEnv()
+  try {
+    await seedAdmin(offlineEnv, OWNER)
+    db = dbAs(offlineEnv, OWNER)
+    tripId = createTrip(db, input, OWNER)
+    await waitForPendingWrites(db)
+    await fn()
+  } finally {
+    await offlineEnv.cleanup()
+  }
+}
+
 beforeAll(async () => { env = await setupEnv() })
 afterAll(async () => { await env.cleanup() })
 beforeEach(async () => {
@@ -108,15 +133,7 @@ describe('day data layer', () => {
     expect(after.size).toBe(0)
   })
 
-  // 模擬器在 disableNetwork 斷掉的 listen stream 之後，下一次 clearFirestore 會回 500，
-  // 所以這個測試用獨立的 project，不影響其他測試的清除。
-  it('offline writes resolve immediately', async () => {
-    const offlineEnv = await setupEnv()
-    await seedAdmin(offlineEnv, OWNER)
-    db = dbAs(offlineEnv, OWNER)
-    tripId = createTrip(db, input, OWNER)
-    await waitForPendingWrites(db)
-
+  it('offline writes resolve immediately', () => withOfflineEnv(async () => {
     const errors: string[] = []
     const off = onWriteError((label) => { errors.push(label) })
     const stopId = addStop(db, tripId, DATE, 'main', draft('A', 1))
@@ -124,14 +141,10 @@ describe('day data layer', () => {
 
     const seen: DayBundle[] = []
     const unsub = watchDay(db, tripId, DATE, (b) => { seen.push(b) })
+    let calledAt = 0
     try {
       await disableNetwork(db)
-      const timed = <T>(f: () => T): T => {
-        const t0 = performance.now()
-        const r = f()
-        expect(performance.now() - t0).toBeLessThan(50)
-        return r
-      }
+      calledAt = Date.now()
       timed(() => checkIn(db, tripId, DATE, 'main', stopId, OWNER))
       const newStop = timed(() => addStop(db, tripId, DATE, 'main', draft('B', 2)))
       const routeId = timed(() => forkRoute(db, tripId, DATE, {
@@ -144,15 +157,48 @@ describe('day data layer', () => {
         && b.routes.some((r) => r.id === routeId)
         && b.stops.some((s) => s.routeId === routeId)
       await expect.poll(() => seen.some(hasAll)).toBe(true)
+      // 離線一段時間後才同步：打卡時間必須是呼叫當下的用戶端時間，而不是同步時間。
+      await new Promise((r) => setTimeout(r, 1500))
     } finally {
       unsub()
       await enableNetwork(db)
     }
     await waitForPendingWrites(db)
     off()
-    await offlineEnv.cleanup()
     expect(errors).toEqual([])
-  })
+    const stored = await getDoc(doc(db, 'trips', tripId, 'days', DATE, 'checkins', `main_${stopId}`))
+    const t = stored.data()?.time.toDate().getTime()
+    expect(t).toBeGreaterThanOrEqual(calledAt)
+    expect(t).toBeLessThan(calledAt + 500)
+  }))
+
+  it('deleteStop works offline', () => withOfflineEnv(async () => {
+    const stopId = addStop(db, tripId, DATE, 'main', draft('A', 1))
+    const keep = addStop(db, tripId, DATE, 'main', draft('B', 2))
+    checkIn(db, tripId, DATE, 'main', stopId, OWNER)
+    checkIn(db, tripId, DATE, 'main', keep, OWNER)
+    await waitForPendingWrites(db)
+
+    const seen: DayBundle[] = []
+    const unsub = watchDay(db, tripId, DATE, (b) => { seen.push(b) })
+    try {
+      await expect.poll(() => seen.some((b) => b.checkins.length === 2)).toBe(true)
+      await disableNetwork(db)
+      timed(() => deleteStop(db, tripId, DATE, 'main', stopId))
+      await expect.poll(() => seen.some((b) => b.fromCache
+        && b.stops.map((s) => s.id).join() === keep
+        && b.checkins.map((c) => c.stopId).join() === keep)).toBe(true)
+    } finally {
+      unsub()
+      await enableNetwork(db)
+    }
+    await waitForPendingWrites(db)
+    const day = doc(db, 'trips', tripId, 'days', DATE)
+    const [stops, checkins] = await Promise.all([
+      getDocs(collection(day, 'stops')), getDocs(collection(day, 'checkins')),
+    ])
+    expect([stops.docs.map((d) => d.id), checkins.docs.map((d) => d.data().stopId)]).toEqual([[keep], [keep]])
+  }))
 
   it('second checkin is rejected without throwing', async () => {
     const stopId = addStop(db, tripId, DATE, 'main', draft('A', 1))
@@ -188,7 +234,7 @@ describe('day data layer', () => {
     checkIn(db, tripId, DATE, 'main', keep, OWNER)
     await waitForPendingWrites(db)
 
-    deleteStop(db, tripId, DATE, stopId)
+    deleteStop(db, tripId, DATE, 'main', stopId)
     await expect.poll(async () => {
       await waitForPendingWrites(db)
       const day = doc(db, 'trips', tripId, 'days', DATE)

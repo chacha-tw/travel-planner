@@ -1,5 +1,5 @@
 import {
-  collection, deleteDoc, doc, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where,
+  Timestamp, collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc,
   writeBatch, type DocumentData, type DocumentSnapshot, type Firestore, type QueryDocumentSnapshot,
   type SnapshotOptions, type Unsubscribe,
 } from 'firebase/firestore'
@@ -10,7 +10,7 @@ import { reportWrite } from './writes'
 
 export interface DayBundle { day: Day | null; routes: Route[]; stops: Stop[]; checkins: Checkin[]; fromCache: boolean }
 
-/** 離線寫入的 serverTimestamp 先用本機估計值，打卡才有時間可顯示。 */
+/** 離線寫入的 serverTimestamp（如 route.createdAt）先用本機估計值，不會是 null。 */
 const READ: SnapshotOptions = { serverTimestamps: 'estimate' }
 
 function dayRef(db: Firestore, tripId: string, date: string) {
@@ -86,17 +86,16 @@ export function updateStop(
   reportWrite(updateDoc(doc(dayRef(db, tripId, date), 'stops', stopId), patch), 'updateStop')
 }
 
-/** 刪除站點與所有指向它的打卡（分支上的繼承站點也可能被打卡，故依 stopId 查詢）。 */
-export function deleteStop(db: Firestore, tripId: string, date: string, stopId: string): void {
+/**
+ * 刪除站點與它的打卡；routeId 是站點本身的 routeId（繼承的站點沿用原路線的打卡 id）。
+ * 不讀取，離線也能立即寫入；刪除不存在的打卡文件無妨。
+ */
+export function deleteStop(db: Firestore, tripId: string, date: string, routeId: string, stopId: string): void {
   const ref = dayRef(db, tripId, date)
-  const run = async () => {
-    const checkins = await getDocs(query(collection(ref, 'checkins'), where('stopId', '==', stopId)))
-    const batch = writeBatch(db)
-    batch.delete(doc(ref, 'stops', stopId))
-    for (const c of checkins.docs) batch.delete(c.ref)
-    await batch.commit()
-  }
-  reportWrite(run(), 'deleteStop')
+  const batch = writeBatch(db)
+  batch.delete(doc(ref, 'stops', stopId))
+  batch.delete(doc(ref, 'checkins', checkinId(routeId, stopId)))
+  reportWrite(batch.commit(), 'deleteStop')
 }
 
 export function forkRoute(
@@ -126,7 +125,8 @@ export function checkIn(
 ): void {
   const ref = doc(dayRef(db, tripId, date), 'checkins', checkinId(routeId, stopId))
   reportWrite(
-    setDoc(ref, { routeId, stopId, userEmail: normalizeEmail(userEmail), time: serverTimestamp() }),
+    // 用戶端時間：離線打卡同步後仍保留實際打卡的時刻。
+    setDoc(ref, { routeId, stopId, userEmail: normalizeEmail(userEmail), time: Timestamp.fromDate(new Date()) }),
     'checkIn',
   )
 }
