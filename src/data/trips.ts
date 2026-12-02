@@ -66,11 +66,15 @@ export function createTrip(
 
 export function watchMyTrips(db: Firestore, email: string, cb: (trips: Trip[]) => void): Unsubscribe {
   const q = query(collection(db, 'trips'), where('memberEmails', 'array-contains', normalizeEmail(email)))
-  return onSnapshot(q, (snap) => cb(snap.docs.map(toTrip)))
+  return onSnapshot(q, (snap) => cb(snap.docs.map(toTrip)), () => cb([]))
 }
 
 export function watchTrip(db: Firestore, tripId: string, cb: (trip: Trip | null) => void): Unsubscribe {
-  return onSnapshot(doc(db, 'trips', tripId), (snap) => cb(snap.exists() ? toTrip(snap) : null))
+  return onSnapshot(
+    doc(db, 'trips', tripId),
+    (snap) => cb(snap.exists() ? toTrip(snap) : null),
+    () => cb(null), // permission-denied 等錯誤：視同找不到，避免畫面卡在載入中
+  )
 }
 
 export function setMembers(db: Firestore, tripId: string, ownerEmail: string, emails: string[]): void {

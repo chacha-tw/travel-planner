@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { collection, doc, getDoc, getDocs, waitForPendingWrites, type Firestore } from 'firebase/firestore'
 import { dbAs, seedAdmin, setupEnv } from '../helpers/emulator'
-import { createTrip, setMembers, watchMyTrips } from '../../src/data/trips'
+import { createTrip, setMembers, watchMyTrips, watchTrip } from '../../src/data/trips'
 import { onWriteError, reportWrite } from '../../src/data/writes'
 import { dayLockAt } from '../../src/domain/time'
 import type { Trip } from '../../src/domain/types'
@@ -53,6 +53,24 @@ describe('trips data layer', () => {
       })
     })
     expect(seen.map((t) => t.id)).toEqual([tripId])
+  })
+
+  it('watchTrip yields null for a non-member instead of hanging', async () => {
+    const tripId = createTrip(db, input(), OWNER)
+    await waitForPendingWrites(db)
+    const result = await new Promise<Trip | null>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('timeout')), 5000)
+      const unsub = watchTrip(dbAs(env, 'stranger@x.com'), tripId, (trip) => { clearTimeout(t); unsub(); resolve(trip) })
+    })
+    expect(result).toBeNull()
+  })
+
+  it('watchMyTrips yields [] on permission error', async () => {
+    const result = await new Promise<Trip[]>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('timeout')), 5000)
+      const unsub = watchMyTrips(dbAs(env, 'stranger@x.com'), OWNER, (trips) => { clearTimeout(t); unsub(); resolve(trips) })
+    })
+    expect(result).toEqual([])
   })
 
   it('setMembers keeps owner', async () => {
