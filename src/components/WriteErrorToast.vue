@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
 import { onWriteError } from '../data/writes'
+import { writeErrorMessage } from '../domain/writeErrors'
 
 const message = ref('')
 let timer: ReturnType<typeof setTimeout> | undefined
 
-const off = onWriteError((label) => {
-  message.value = `同步失敗：${label}`
+const off = onWriteError((label, err) => {
+  const text = writeErrorMessage(label, err)
+  if (text === null) return
+  message.value = text
   clearTimeout(timer)
   timer = setTimeout(() => { message.value = '' }, 3000)
 })
