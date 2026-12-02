@@ -10,10 +10,16 @@ export function normalizeEmail(e: string): string {
   return e.trim().toLowerCase()
 }
 
-/** 正規化、去重，owner 一定在第一位。 */
+/** 正規化、去掉空字串、去重，owner 一定在第一位。 */
 function normalizeMembers(ownerEmail: string, emails: string[]): string[] {
-  return [...new Set([ownerEmail, ...emails].map(normalizeEmail))]
+  return [...new Set([ownerEmail, ...emails].map(normalizeEmail).filter((e) => e !== ''))]
 }
+
+/**
+ * 每批最多幾天。規則對 day 與 routes/main 的建立各做一次 getAfter(trip)，
+ * 批次寫入最多允許 20 次文件存取（快取不保證），所以每批 10 天 = 20 筆寫入、最多 20 次存取。
+ */
+const DAYS_PER_BATCH = 10
 
 function toTrip(snap: DocumentSnapshot): Trip {
   const d = snap.data()!
@@ -32,24 +38,29 @@ export function createTrip(
   const owner = normalizeEmail(ownerEmail)
   const dates = tripDates(input.startDate, input.endDate)
   const tripRef = doc(collection(db, 'trips'))
-  const batch = writeBatch(db)
-  batch.set(tripRef, {
+  // trip 先單獨一批（規則只做 1 次 exists(admins)），days 再分批；SDK 依序送出寫入。
+  const tripBatch = writeBatch(db)
+  tripBatch.set(tripRef, {
     name: input.name, startDate: input.startDate, endDate: input.endDate, timeZone: input.timeZone,
     ownerEmail: owner, memberEmails: normalizeMembers(owner, input.memberEmails),
     calendarId: null, driveFolderId: null,
   })
-  for (const date of dates) {
-    const dayRef = doc(tripRef, 'days', date)
-    batch.set(dayRef, {
-      adoptedRouteId: MAIN_ROUTE_ID,
-      lockAt: Timestamp.fromDate(dayLockAt(date, input.timeZone)),
-    })
-    batch.set(doc(dayRef, 'routes', MAIN_ROUTE_ID), {
-      type: 'main', name: '主線', parentRouteId: null, forkAfterStopId: null,
-      createdBy: owner, createdAt: serverTimestamp(),
-    })
+  reportWrite(tripBatch.commit(), 'createTrip')
+  for (let i = 0; i < dates.length; i += DAYS_PER_BATCH) {
+    const batch = writeBatch(db)
+    for (const date of dates.slice(i, i + DAYS_PER_BATCH)) {
+      const dayRef = doc(tripRef, 'days', date)
+      batch.set(dayRef, {
+        adoptedRouteId: MAIN_ROUTE_ID,
+        lockAt: Timestamp.fromDate(dayLockAt(date, input.timeZone)),
+      })
+      batch.set(doc(dayRef, 'routes', MAIN_ROUTE_ID), {
+        type: 'main', name: '主線', parentRouteId: null, forkAfterStopId: null,
+        createdBy: owner, createdAt: serverTimestamp(),
+      })
+    }
+    reportWrite(batch.commit(), 'createTrip days')
   }
-  reportWrite(batch.commit(), 'createTrip')
   return tripRef.id
 }
 

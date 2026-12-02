@@ -66,6 +66,38 @@ describe('trips data layer', () => {
     expect(trip.data()?.memberEmails).toEqual([OWNER])
   })
 
+  it('setMembers drops blank emails', async () => {
+    const tripId = createTrip(db, input(['', '  ']), OWNER)
+    await waitForPendingWrites(db)
+    expect((await getDoc(doc(db, 'trips', tripId))).data()?.memberEmails).toEqual([OWNER])
+
+    setMembers(db, tripId, OWNER, ['   ', ' A@x.com ', ''])
+    await waitForPendingWrites(db)
+    expect((await getDoc(doc(db, 'trips', tripId))).data()?.memberEmails).toEqual([OWNER, 'a@x.com'])
+  })
+
+  // 規則存取上限：批次最多 20 次 get/exists/getAfter，長旅程不能塞在同一批。
+  it.each([
+    ['14 days', '2026-05-12', '2026-05-25', 14],
+    ['60 days (max)', '2026-05-01', '2026-06-29', 60],
+  ])('createTrip handles a long trip: %s', async (_label, startDate, endDate, count) => {
+    const errors: string[] = []
+    const off = onWriteError((label) => { errors.push(label) })
+    try {
+      const tripId = createTrip(db, { ...input(), startDate, endDate }, OWNER)
+      await waitForPendingWrites(db)
+      expect(errors).toEqual([])
+
+      const days = await getDocs(collection(db, 'trips', tripId, 'days'))
+      expect(days.size).toBe(count)
+      const mains = await Promise.all(days.docs.map((d) =>
+        getDoc(doc(db, 'trips', tripId, 'days', d.id, 'routes', 'main'))))
+      expect(mains.every((m) => m.exists())).toBe(true)
+    } finally {
+      off()
+    }
+  })
+
   it('reportWrite never throws', async () => {
     const unhandled: unknown[] = []
     const onUnhandled = (r: unknown) => { unhandled.push(r) }
