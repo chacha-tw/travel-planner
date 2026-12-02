@@ -28,7 +28,10 @@ service cloud.firestore {
 
     match /trips/{tripId} {
       // 用 resource.data 判斷，list 查詢（array-contains）才能被規則證明。
-      allow read: if signedIn() && email() in resource.data.memberEmails;
+      // get 允許讀取尚不存在的文件（resource == null，不洩漏資訊），
+      // 這樣剛建立旅程時的即時監聽不會在寫入送達前被拒絕；既有文件仍僅限成員。
+      allow get: if signedIn() && (resource == null || email() in resource.data.memberEmails);
+      allow list: if signedIn() && email() in resource.data.memberEmails;
       allow create: if isAdmin()
         && request.resource.data.ownerEmail == email()
         && request.resource.data.memberEmails is list

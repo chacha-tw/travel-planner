@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import {
-  Timestamp, deleteDoc, doc, getDoc, setDoc, updateDoc, writeBatch, type Firestore,
+  Timestamp, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where, updateDoc, writeBatch, type Firestore,
 } from 'firebase/firestore'
 import { dbAs, seedAdmin, setupEnv } from '../helpers/emulator'
 
@@ -49,6 +49,17 @@ describe('trips read', () => {
   })
   it('member can read a trip', async () => {
     await assertSucceeds(getDoc(doc(dbAs(env, FRIEND), 'trips', TRIP)))
+  })
+  it('signed-in user can get a trip that does not exist yet', async () => {
+    await assertSucceeds(getDoc(doc(dbAs(env, STRANGER), 'trips', 'no-such-trip')))
+  })
+  it('signed-out user cannot get a non-existent trip', async () => {
+    await assertFails(getDoc(doc(dbAs(env, null), 'trips', 'no-such-trip')))
+  })
+  it('member list query succeeds, non-member list query for others fails', async () => {
+    const q = (email: string) => query(collection(dbAs(env, email), 'trips'), where('memberEmails', 'array-contains', FRIEND))
+    await assertSucceeds(getDocs(q(FRIEND)))
+    await assertFails(getDocs(q(STRANGER)))
   })
 })
 

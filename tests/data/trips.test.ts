@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { collection, doc, getDoc, getDocs, waitForPendingWrites, type Firestore } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, setDoc, waitForPendingWrites, type Firestore } from 'firebase/firestore'
 import { dbAs, seedAdmin, setupEnv } from '../helpers/emulator'
 import { createTrip, setMembers, watchMyTrips, watchTrip } from '../../src/data/trips'
 import { onWriteError, reportWrite } from '../../src/data/writes'
@@ -63,6 +63,26 @@ describe('trips data layer', () => {
       const unsub = watchTrip(dbAs(env, 'stranger@x.com'), tripId, (trip) => { clearTimeout(t); unsub(); resolve(trip) })
     })
     expect(result).toBeNull()
+  })
+
+  it('watchTrip delivers a trip that is created after the listener starts', async () => {
+    const tripId = 'late-trip'
+    const seen: (Trip | null)[] = []
+    const result = new Promise<Trip>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`timeout; saw ${JSON.stringify(seen)}`)), 5000)
+      const unsub = watchTrip(dbAs(env, 'friend@gmail.com'), tripId, (trip) => {
+        seen.push(trip)
+        if (trip) { clearTimeout(t); unsub(); resolve(trip) }
+      })
+    })
+    await new Promise((r) => setTimeout(r, 500))
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore() as unknown as Firestore, 'trips', tripId), {
+        name: 'Late', startDate: '2026-05-12', endDate: '2026-05-12', timeZone: 'Asia/Tokyo',
+        ownerEmail: OWNER, memberEmails: [OWNER, 'friend@gmail.com'], calendarId: null, driveFolderId: null,
+      })
+    })
+    expect((await result).id).toBe(tripId)
   })
 
   it('watchMyTrips yields [] on permission error', async () => {
