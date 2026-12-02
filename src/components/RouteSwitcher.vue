@@ -21,5 +21,5 @@ const options = computed(() =>
 </template>
 
 <style scoped>
-.switcher { font-size: 1rem; padding: 0.4rem; max-width: 60%; }
+.switcher { font-size: 16px; padding: 0.4rem; max-width: 60%; }
 </style>

@@ -102,7 +102,7 @@ main { padding: 1rem; max-width: 32rem; margin: 0 auto; }
 .new { width: 100%; padding: 0.7rem; margin-bottom: 1rem; }
 .form { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem; }
 .form label { display: flex; flex-direction: column; gap: 0.2rem; }
-.form input, .form select { padding: 0.5rem; }
+.form input, .form select { padding: 0.5rem; font-size: 16px; }
 .actions { display: flex; gap: 0.5rem; }
 .err { color: #b3261e; }
 .trips { list-style: none; padding: 0; }

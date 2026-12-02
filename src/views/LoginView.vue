@@ -13,6 +13,9 @@ async function onSignIn() {
     await signIn()
     await router.replace('/')
   } catch (e) {
+    // 使用者自己關掉或重複開啟登入視窗，不算錯誤。
+    const code = (e as { code?: unknown } | null)?.code
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return
     error.value = `登入失敗：${e instanceof Error ? e.message : String(e)}`
   }
 }

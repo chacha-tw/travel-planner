@@ -11,6 +11,7 @@ export default defineConfig({
       manifest: {
         name: '旅行手帳',
         short_name: '旅行手帳',
+        lang: 'zh-Hant',
         start_url: '/travel-planner/',
         scope: '/travel-planner/',
         display: 'standalone',

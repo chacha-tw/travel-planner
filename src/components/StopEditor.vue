@@ -38,7 +38,7 @@ function save() {
 .sheet { background: #fff; width: 100%; max-width: 32rem; padding: 1rem; border-radius: 12px 12px 0 0; box-sizing: border-box; }
 .sheet h2 { margin-top: 0; font-size: 1.1rem; }
 label { display: block; margin-bottom: 0.8rem; }
-input, textarea { display: block; width: 100%; box-sizing: border-box; font-size: 1rem; padding: 0.5rem; margin-top: 0.25rem; }
+input, textarea { display: block; width: 100%; box-sizing: border-box; font-size: 16px; padding: 0.5rem; margin-top: 0.25rem; }
 .actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .actions button { font-size: 1rem; padding: 0.5rem 1rem; }
 </style>

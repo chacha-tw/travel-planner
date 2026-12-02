@@ -77,7 +77,7 @@ main { padding: 1rem; max-width: 32rem; margin: 0 auto; }
 .members { list-style: none; padding: 0; }
 .members li { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid #eee; }
 .add { display: flex; gap: 0.5rem; margin: 1rem 0; }
-.add input { flex: 1; padding: 0.5rem; }
+.add input { flex: 1; padding: 0.5rem; font-size: 16px; }
 .err { color: #b3261e; }
 .save { width: 100%; padding: 0.7rem; }
 </style>
