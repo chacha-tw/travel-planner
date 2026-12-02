@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
-    "test": "vitest run tests/domain",
+    "test": "vitest run tests/domain tests/gas",
     "test:emu": "firebase emulators:exec --only firestore,auth \"vitest run tests/rules tests/data\""
   },
   "dependencies": {
