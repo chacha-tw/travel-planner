@@ -9,9 +9,10 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { formatInTimeZone } from 'date-fns-tz'
 import { googleMapsUrl } from '../domain/maps'
 import type { StopRow } from '../domain/dayView'
+import { plannedInstant, taipeiSuffix } from '../domain/zones'
 
 const props = defineProps<{
-  row: StopRow; timeZone: string; editable: boolean; canMoveUp: boolean; canMoveDown: boolean; forkPoint: boolean
+  row: StopRow; date: string; timeZone: string; editable: boolean; canMoveUp: boolean; canMoveDown: boolean; forkPoint: boolean
 }>()
 const emit = defineEmits<{ toggleCheck: []; edit: []; moveUp: []; moveDown: []; remove: []; fork: [] }>()
 
@@ -44,13 +45,19 @@ const time = computed(() =>
     ? formatInTimeZone(props.row.checkin.time, props.timeZone, 'HH:mm')
     : (props.row.stop.plannedTime ?? '--:--'),
 )
+
+const taipei = computed(() => {
+  const { checkin, stop } = props.row
+  if (checkin) return taipeiSuffix(checkin.time, props.timeZone)
+  return stop.plannedTime ? taipeiSuffix(plannedInstant(props.date, stop.plannedTime, props.timeZone), props.timeZone) : ''
+})
 </script>
 
 <template>
   <li class="stop" :class="{ inherited: row.inherited }">
     <button class="check" :class="{ done: row.checkin }" :aria-label="row.checkin ? '取消打卡' : '打卡'"
       @click="emit('toggleCheck')">{{ row.checkin ? '✔' : '○' }}</button>
-    <span class="time">{{ time }}</span>
+    <span class="time">{{ time }}<small v-if="taipei" class="tw">{{ taipei }}</small></span>
     <span class="body">
       <span class="name">{{ row.stop.name }}</span>
       <span v-if="row.stop.note" class="note">{{ row.stop.note }}</span>
@@ -77,7 +84,8 @@ const time = computed(() =>
 .stop.inherited .name { color: #666; }
 .check { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 2px solid #888; background: #fff; font-size: 1.1rem; flex: none; }
 .check.done { border-color: #2e7d32; color: #2e7d32; }
-.time { font-variant-numeric: tabular-nums; width: 3.2rem; flex: none; }
+.time { font-variant-numeric: tabular-nums; width: 4.6rem; flex: none; display: flex; flex-direction: column; }
+.tw { font-size: 0.7rem; color: #888; line-height: 1.2; }
 .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .note { font-size: 0.85rem; color: #666; white-space: pre-wrap; }
 .icon { background: none; border: none; font-size: 1.3rem; padding: 0.4rem; text-decoration: none; flex: none; }

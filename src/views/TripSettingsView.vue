@@ -5,6 +5,7 @@ import { db } from '../firebase/app'
 import { useAuth } from '../auth/useAuth'
 import { normalizeEmail, setMembers, watchTrip } from '../data/trips'
 import type { Trip } from '../domain/types'
+import DualClock from '../components/DualClock.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -56,6 +57,7 @@ function save() {
     <p v-else-if="trip.ownerEmail !== email">只有旅程建立者可以修改成員。</p>
     <template v-else>
       <h1>成員設定</h1>
+      <DualClock :trip-zone="trip.timeZone" />
       <ul class="members">
         <li v-for="m in members" :key="m">
           <span>{{ m }}<small v-if="m === trip.ownerEmail">（建立者）</small></span>

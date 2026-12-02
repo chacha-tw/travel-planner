@@ -14,6 +14,7 @@ import {
 import { checkedStopIds, nextBranchName, stopRows, type StopRow } from '../domain/dayView'
 import { MAIN_ROUTE_ID, type ResolvedStop, type StopDraft, type Trip } from '../domain/types'
 import RouteSwitcher from '../components/RouteSwitcher.vue'
+import DualClock from '../components/DualClock.vue'
 import StopItem from '../components/StopItem.vue'
 import StopEditor, { type StopFields } from '../components/StopEditor.vue'
 
@@ -171,6 +172,7 @@ function saveEditor(fields: StopFields) {
         <h1>{{ dateLabel }}</h1>
         <RouteSwitcher v-model="viewingRouteId" :routes="bundle.routes" :adopted-route-id="adoptedRouteId" />
       </header>
+      <DualClock :trip-zone="trip.timeZone" />
       <p v-if="viewingRouteId !== adoptedRouteId">
         <button class="adopt" @click="setAdoptedRoute(db, tripId, date, viewingRouteId)">改走這條</button>
       </p>
@@ -178,7 +180,7 @@ function saveEditor(fields: StopFields) {
       <ul class="stops">
         <StopItem
           v-for="(row, i) in rows" :key="row.stop.id"
-          :row="row" :time-zone="trip.timeZone" :editable="isOwnEditable(row)"
+          :row="row" :date="date" :time-zone="trip.timeZone" :editable="isOwnEditable(row)"
           :can-move-up="canMove(i, -1)" :can-move-down="canMove(i, 1)" :fork-point="forkPoint(row)"
           @toggle-check="toggleCheck(row)" @edit="editor = { kind: 'edit', row }"
           @move-up="move(i, -1)" @move-down="move(i, 1)" @remove="remove(row)" @fork="forkHere(row)"

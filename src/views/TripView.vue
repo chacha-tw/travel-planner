@@ -7,6 +7,7 @@ import { watchTrip } from '../data/trips'
 import { prefetchTrip } from '../data/days'
 import { tripDates } from '../domain/time'
 import type { Trip } from '../domain/types'
+import DualClock from '../components/DualClock.vue'
 
 const route = useRoute()
 const { email } = useAuth()
@@ -47,6 +48,7 @@ const isOwner = computed(() => !!trip.value && trip.value.ownerEmail === email.v
     <p v-else-if="!trip">找不到此旅程或沒有權限。</p>
     <template v-else>
       <h1>{{ trip.name }}</h1>
+      <DualClock :trip-zone="trip.timeZone" />
       <p v-if="isOwner"><router-link :to="`/trip/${tripId}/settings`">設定</router-link></p>
       <ul class="days">
         <li v-for="d in dates" :key="d">

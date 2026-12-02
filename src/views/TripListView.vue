@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { doc, getDoc } from 'firebase/firestore'
 import { useRouter } from 'vue-router'
 import { db } from '../firebase/app'
@@ -7,6 +7,8 @@ import { useAuth } from '../auth/useAuth'
 import { createTrip, watchMyTrips } from '../data/trips'
 import { tripDates } from '../domain/time'
 import type { Trip } from '../domain/types'
+import { clockZone } from '../domain/zones'
+import DualClock from '../components/DualClock.vue'
 
 const { email, signOut } = useAuth()
 const router = useRouter()
@@ -20,6 +22,9 @@ const TIME_ZONES = [
   'Asia/Tokyo', 'Asia/Seoul', 'Asia/Taipei', 'Asia/Hong_Kong', 'Asia/Singapore', 'Asia/Bangkok',
   'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney',
 ]
+const clockNow = ref(new Date())
+const clockTimer = setInterval(() => { clockNow.value = new Date() }, 30_000)
+const tripClockZone = computed(() => clockZone(trips.value, clockNow.value))
 const form = ref({ name: '', startDate: '', endDate: '', timeZone: 'Asia/Tokyo', members: '' })
 
 let unsub: (() => void) | undefined
@@ -31,7 +36,7 @@ if (email.value) {
     .then((s) => { isAdmin.value = s.exists() })
     .catch(() => { isAdmin.value = false })
 }
-onUnmounted(() => unsub?.())
+onUnmounted(() => { unsub?.(); clearInterval(clockTimer) })
 
 function submit() {
   error.value = ''
@@ -65,6 +70,7 @@ async function onSignOut() {
       <button type="button" @click="onSignOut">登出</button>
     </header>
     <h1>我的旅程</h1>
+    <DualClock :trip-zone="tripClockZone" />
     <button v-if="isAdmin && !showForm" type="button" class="new" @click="showForm = true">＋ 新旅程</button>
 
     <form v-if="showForm" class="form" @submit.prevent="submit">
