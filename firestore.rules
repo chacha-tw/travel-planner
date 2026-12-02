@@ -1,8 +1,85 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function email() {
+      return request.auth.token.email.lower();
+    }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(email()));
+    }
+    function tripPath(tripId) {
+      return /databases/$(database)/documents/trips/$(tripId);
+    }
+    // 讀取用 get()；寫入用 getAfter()，讓 createTrip 能在同一批次建立 trip 與 days。
+    function isMember(tripId) {
+      return signedIn() && email() in get(tripPath(tripId)).data.memberEmails;
+    }
+    function isMemberAfter(tripId) {
+      return signedIn() && email() in getAfter(tripPath(tripId)).data.memberEmails;
+    }
+
+    match /admins/{e} {
+      allow read: if signedIn() && e == email();
+      allow write: if false;
+    }
+
+    match /trips/{tripId} {
+      // 用 resource.data 判斷，list 查詢（array-contains）才能被規則證明。
+      allow read: if signedIn() && email() in resource.data.memberEmails;
+      allow create: if isAdmin()
+        && request.resource.data.ownerEmail == email()
+        && request.resource.data.memberEmails is list
+        && email() in request.resource.data.memberEmails;
+      allow update: if signedIn()
+        && resource.data.ownerEmail == email()
+        && request.resource.data.ownerEmail == resource.data.ownerEmail
+        && request.resource.data.memberEmails is list
+        && resource.data.ownerEmail in request.resource.data.memberEmails;
+      allow delete: if false;
+
+      match /days/{date} {
+        function dayLockAt() {
+          return getAfter(/databases/$(database)/documents/trips/$(tripId)/days/$(date)).data.lockAt;
+        }
+        // 主線站點只能在當日鎖定前異動；分支不受限。
+        function mainEditable(routeId) {
+          return routeId != 'main' || request.time < dayLockAt();
+        }
+
+        allow read: if isMember(tripId);
+        allow create: if isMemberAfter(tripId) && request.resource.data.lockAt is timestamp;
+        allow update: if isMemberAfter(tripId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adoptedRouteId']);
+        allow delete: if false;
+
+        match /routes/{routeId} {
+          allow read: if isMember(tripId);
+          allow create: if isMemberAfter(tripId)
+            && request.resource.data.type == (routeId == 'main' ? 'main' : 'branch');
+          allow update, delete: if false;
+        }
+
+        match /stops/{stopId} {
+          allow read: if isMember(tripId);
+          allow create: if isMemberAfter(tripId) && mainEditable(request.resource.data.routeId);
+          allow update: if isMemberAfter(tripId)
+            && request.resource.data.routeId == resource.data.routeId
+            && mainEditable(resource.data.routeId);
+          allow delete: if isMemberAfter(tripId) && mainEditable(resource.data.routeId);
+        }
+
+        match /checkins/{checkinId} {
+          allow read: if isMember(tripId);
+          allow create: if isMemberAfter(tripId)
+            && checkinId == request.resource.data.routeId + '_' + request.resource.data.stopId
+            && request.resource.data.userEmail == email();
+          allow update: if false;
+          allow delete: if isMemberAfter(tripId);
+        }
+      }
     }
   }
 }

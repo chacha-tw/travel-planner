@@ -1,0 +1,70 @@
+import {
+  Timestamp, collection, doc, onSnapshot, query, serverTimestamp, updateDoc, where, writeBatch,
+  type DocumentSnapshot, type Firestore, type Unsubscribe,
+} from 'firebase/firestore'
+import { dayLockAt, tripDates } from '../domain/time'
+import { MAIN_ROUTE_ID, type Trip } from '../domain/types'
+import { reportWrite } from './writes'
+
+export function normalizeEmail(e: string): string {
+  return e.trim().toLowerCase()
+}
+
+/** 正規化、去重，owner 一定在第一位。 */
+function normalizeMembers(ownerEmail: string, emails: string[]): string[] {
+  return [...new Set([ownerEmail, ...emails].map(normalizeEmail))]
+}
+
+function toTrip(snap: DocumentSnapshot): Trip {
+  const d = snap.data()!
+  return {
+    id: snap.id, name: d.name, startDate: d.startDate, endDate: d.endDate, timeZone: d.timeZone,
+    ownerEmail: d.ownerEmail, memberEmails: d.memberEmails,
+    calendarId: d.calendarId ?? null, driveFolderId: d.driveFolderId ?? null,
+  }
+}
+
+export function createTrip(
+  db: Firestore,
+  input: { name: string; startDate: string; endDate: string; timeZone: string; memberEmails: string[] },
+  ownerEmail: string,
+): string {
+  const owner = normalizeEmail(ownerEmail)
+  const dates = tripDates(input.startDate, input.endDate)
+  const tripRef = doc(collection(db, 'trips'))
+  const batch = writeBatch(db)
+  batch.set(tripRef, {
+    name: input.name, startDate: input.startDate, endDate: input.endDate, timeZone: input.timeZone,
+    ownerEmail: owner, memberEmails: normalizeMembers(owner, input.memberEmails),
+    calendarId: null, driveFolderId: null,
+  })
+  for (const date of dates) {
+    const dayRef = doc(tripRef, 'days', date)
+    batch.set(dayRef, {
+      adoptedRouteId: MAIN_ROUTE_ID,
+      lockAt: Timestamp.fromDate(dayLockAt(date, input.timeZone)),
+    })
+    batch.set(doc(dayRef, 'routes', MAIN_ROUTE_ID), {
+      type: 'main', name: '主線', parentRouteId: null, forkAfterStopId: null,
+      createdBy: owner, createdAt: serverTimestamp(),
+    })
+  }
+  reportWrite(batch.commit(), 'createTrip')
+  return tripRef.id
+}
+
+export function watchMyTrips(db: Firestore, email: string, cb: (trips: Trip[]) => void): Unsubscribe {
+  const q = query(collection(db, 'trips'), where('memberEmails', 'array-contains', normalizeEmail(email)))
+  return onSnapshot(q, (snap) => cb(snap.docs.map(toTrip)))
+}
+
+export function watchTrip(db: Firestore, tripId: string, cb: (trip: Trip | null) => void): Unsubscribe {
+  return onSnapshot(doc(db, 'trips', tripId), (snap) => cb(snap.exists() ? toTrip(snap) : null))
+}
+
+export function setMembers(db: Firestore, tripId: string, ownerEmail: string, emails: string[]): void {
+  reportWrite(
+    updateDoc(doc(db, 'trips', tripId), { memberEmails: normalizeMembers(ownerEmail, emails) }),
+    'setMembers',
+  )
+}
