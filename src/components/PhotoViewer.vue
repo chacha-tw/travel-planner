@@ -3,14 +3,21 @@ import { computed, ref, watch } from 'vue'
 import { driveThumbUrl } from '../domain/photos'
 import type { Photo } from '../domain/types'
 
-const props = defineProps<{ photos: Photo[]; startIndex: number; canDelete: (p: Photo) => boolean; coverId: string | null }>()
+const props = defineProps<{ photos: Photo[]; startIndex: number; canDelete: (p: Photo) => boolean; coverId: string | null; busy?: boolean }>()
 const emit = defineEmits<{ close: []; delete: [photo: Photo]; setCover: [photo: Photo] }>()
 
-const index = ref(props.startIndex)
-// 刪除後清單變短時，索引要留在範圍內；沒有照片就關閉。
-watch(() => props.photos.length, (n) => {
-  if (n === 0) emit('close')
-  else if (index.value > n - 1) index.value = n - 1
+/** 以照片 id 追蹤目前這張，同伴即時新增/刪除不會讓操作對象位移。 */
+const currentId = ref<string | null>(props.photos[props.startIndex]?.id ?? null)
+const index = computed(() => {
+  const i = props.photos.findIndex((p) => p.id === currentId.value)
+  return i >= 0 ? i : Math.max(0, Math.min(lastIndex, props.photos.length - 1))
+})
+let lastIndex = props.startIndex
+watch(index, (i) => { lastIndex = i })
+watch(() => props.photos, (list) => {
+  if (list.length === 0) { emit('close'); return }
+  // 目前這張消失：改指向最近的索引
+  if (!list.some((p) => p.id === currentId.value)) currentId.value = list[index.value].id
 })
 
 const photo = computed<Photo | undefined>(() => props.photos[index.value])
@@ -19,12 +26,17 @@ const isCover = computed(() => !!photo.value && photo.value.id === props.coverId
 
 function step(d: -1 | 1) {
   const n = index.value + d
-  if (n >= 0 && n < props.photos.length) index.value = n
+  if (n >= 0 && n < props.photos.length) currentId.value = props.photos[n].id
 }
 
 let startX = 0
-function onTouchStart(e: TouchEvent) { startX = e.changedTouches[0].clientX }
+let multi = false
+function onTouchStart(e: TouchEvent) {
+  multi = e.touches.length > 1
+  startX = e.changedTouches[0].clientX
+}
 function onTouchEnd(e: TouchEvent) {
+  if (multi || e.touches.length > 0) return
   const dx = e.changedTouches[0].clientX - startX
   if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1)
 }
@@ -43,7 +55,7 @@ function onTouchEnd(e: TouchEvent) {
     </div>
     <div class="actions">
       <button :disabled="isCover" @click="emit('setCover', photo)">{{ isCover ? '目前封面' : '設為封面' }}</button>
-      <button v-if="canDelete(photo)" class="danger" @click="emit('delete', photo)">刪除</button>
+      <button v-if="canDelete(photo)" class="danger" :disabled="busy" @click="emit('delete', photo)">刪除</button>
     </div>
   </div>
 </template>
@@ -60,5 +72,6 @@ function onTouchEnd(e: TouchEvent) {
 .next { right: 0; }
 .actions { display: flex; gap: 0.75rem; justify-content: center; padding: 0.75rem 1rem 1.25rem; }
 .actions button { font-size: 1rem; padding: 0.7rem 1.2rem; border-radius: 8px; border: none; }
+.danger:disabled { opacity: 0.5; }
 .danger { background: #c62828; color: #fff; }
 </style>

@@ -49,7 +49,11 @@ const unsubDay = watchDay(db, tripId, date, (b) => {
   for (const c of b.checkins) pendingChecks.delete(c.id)
 })
 const photos = ref<Photo[]>([])
-const unsubPhotos = watchPhotos(db, tripId, date, (p) => { photos.value = p })
+const photosLoaded = ref(false)
+const unsubPhotos = watchPhotos(db, tripId, date, (p) => {
+  photos.value = p
+  photosLoaded.value = true
+})
 // 鎖定狀態隨時間改變，定期更新「現在」。
 const now = ref(new Date())
 const timer = setInterval(() => { now.value = new Date() }, 30_000)
@@ -57,6 +61,7 @@ onUnmounted(() => {
   unsubTrip()
   unsubDay()
   unsubPhotos()
+  window.removeEventListener('online', clearOfflineNotice)
   clearInterval(timer)
 })
 
@@ -121,6 +126,10 @@ function move(i: number, delta: -1 | 1) {
 
 function remove(row: StopRow) {
   if (forkPoint(row)) return
+  if (!photosLoaded.value) {
+    alert('照片資料載入中，請稍後再試')
+    return
+  }
   const guard = canDeleteStop(row.stop.id, photos.value)
   if (!guard.ok) {
     alert(guard.message)
@@ -184,9 +193,15 @@ const fileInput = ref<HTMLInputElement | null>(null)
 let uploadStopId: string | null = null
 const uploading = ref(false)
 
+const OFFLINE_MSG = '需要連線才能上傳照片'
+function clearOfflineNotice() {
+  if (photoMsg.value === OFFLINE_MSG) photoMsg.value = ''
+}
+window.addEventListener('online', clearOfflineNotice)
+
 function pickPhotos(stopId: string | null) {
   if (navigator.onLine === false) {
-    photoMsg.value = '需要連線才能上傳照片'
+    photoMsg.value = OFFLINE_MSG
     return
   }
   if (uploading.value || !email.value) return
@@ -227,14 +242,19 @@ function canDelete(p: Photo): boolean {
 function setCover(p: Photo) {
   setCoverPhoto(db, tripId, date, p.id)
 }
+const deleting = ref(false)
 async function removePhoto(p: Photo) {
+  if (deleting.value) return
   if (!confirm('刪除這張照片？')) return
+  deleting.value = true
   try {
     await deletePhotoFile({ tripId, date, photoId: p.id })
   } catch (err) {
     console.error('delete photo', err)
     alert('刪除失敗，請稍後再試')
     return
+  } finally {
+    deleting.value = false
   }
   if (bundle.value?.day?.coverPhotoId === p.id) setCoverPhoto(db, tripId, date, null)
   deletePhotoDoc(db, tripId, date, p.id)
@@ -253,7 +273,7 @@ async function removePhoto(p: Photo) {
         <h1>{{ dateLabel }}</h1>
         <RouteSwitcher v-model="viewingRouteId" :routes="bundle.routes" :adopted-route-id="adoptedRouteId" />
       </header>
-      <img v-if="cover" class="cover" :src="driveThumbUrl(cover.driveFileId, 400)" alt="當天封面" />
+      <img v-if="cover" class="cover" loading="lazy" :src="driveThumbUrl(cover.driveFileId, 400)" alt="當天封面" />
       <DualClock :trip-zone="trip.timeZone" />
       <p v-if="viewingRouteId !== adoptedRouteId">
         <button class="adopt" @click="setAdoptedRoute(db, tripId, date, viewingRouteId)">改走這條</button>
@@ -280,7 +300,7 @@ async function removePhoto(p: Photo) {
       <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onFilesChosen" />
       <PhotoViewer
         v-if="viewer && viewerPhotos.length" :photos="viewerPhotos" :start-index="viewer.index"
-        :can-delete="canDelete" :cover-id="cover?.id ?? null"
+        :can-delete="canDelete" :busy="deleting" :cover-id="cover?.id ?? null"
         @close="viewer = null" @delete="removePhoto" @set-cover="setCover"
       />
       <button class="plus" aria-label="新增站點" @click="plus">＋</button>
