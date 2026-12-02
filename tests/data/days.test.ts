@@ -1,0 +1,201 @@
+/// <reference types="node" />
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { RulesTestEnvironment } from '@firebase/rules-unit-testing'
+import {
+  collection, disableNetwork, doc, enableNetwork, getDoc, getDocs, waitForPendingWrites, type Firestore,
+} from 'firebase/firestore'
+import { dbAs, seedAdmin, setupEnv } from '../helpers/emulator'
+import { createTrip } from '../../src/data/trips'
+import {
+  addStop, checkIn, deleteStop, forkRoute, setAdoptedRoute, undoCheckIn, watchDay, type DayBundle,
+} from '../../src/data/days'
+import { onWriteError } from '../../src/data/writes'
+import type { StopDraft } from '../../src/domain/types'
+
+const OWNER = 'owner@x.com'
+const MEMBER = 'friend@x.com'
+// 未來日期，主線尚未鎖定。
+const DATE = '2027-05-12'
+const input = {
+  name: 'Tokyo', startDate: DATE, endDate: '2027-05-13', timeZone: 'Asia/Tokyo', memberEmails: [MEMBER],
+}
+const draft = (name: string, order: number): StopDraft => ({
+  order, name, plannedTime: null, note: '', lat: null, lng: null, candidateId: null,
+})
+
+let env: RulesTestEnvironment
+let db: Firestore
+let tripId: string
+
+/** 等到 watchDay 回呼的 bundle 符合條件。 */
+function waitBundle(d: Firestore, pred: (b: DayBundle) => boolean): Promise<DayBundle> {
+  return new Promise((resolve) => {
+    let done = false
+    let unsub: (() => void) | null = null
+    unsub = watchDay(d, tripId, DATE, (b) => {
+      if (done || !pred(b)) return
+      done = true
+      if (unsub) unsub(); else queueMicrotask(() => unsub?.())
+      resolve(b)
+    })
+  })
+}
+
+beforeAll(async () => { env = await setupEnv() })
+afterAll(async () => { await env.cleanup() })
+beforeEach(async () => {
+  await env.clearFirestore()
+  await seedAdmin(env, OWNER)
+  db = dbAs(env, OWNER)
+  tripId = createTrip(db, input, OWNER)
+  await waitForPendingWrites(db)
+})
+
+describe('day data layer', () => {
+  it('addStop then watchDay sees it', async () => {
+    const stopId = addStop(db, tripId, DATE, 'main', draft('Senso-ji', 1))
+    const b = await waitBundle(db, (x) => x.stops.length === 1)
+    expect(b.day?.adoptedRouteId).toBe('main')
+    expect(b.routes.map((r) => r.id)).toEqual(['main'])
+    expect(b.stops[0]).toMatchObject({ id: stopId, routeId: 'main', name: 'Senso-ji', order: 1 })
+  })
+
+  it('forkRoute writes route and copied stops', async () => {
+    addStop(db, tripId, DATE, 'main', draft('A', 1))
+    const b = addStop(db, tripId, DATE, 'main', draft('B', 2))
+    addStop(db, tripId, DATE, 'main', draft('C', 3))
+    await waitForPendingWrites(db)
+
+    const routeId = forkRoute(db, tripId, DATE, {
+      sourceRouteId: 'main', afterStopId: b, name: '雨天備案', createdBy: OWNER, drafts: [draft('C', 1)],
+    })
+    await waitForPendingWrites(db)
+
+    const bundle = await waitBundle(db, (x) => x.routes.length === 2)
+    const route = bundle.routes.find((r) => r.id === routeId)!
+    expect(route).toMatchObject({
+      type: 'branch', name: '雨天備案', parentRouteId: 'main', forkAfterStopId: b, createdBy: OWNER,
+    })
+    expect(route.createdAt).toBeInstanceOf(Date)
+    const own = bundle.stops.filter((s) => s.routeId === routeId)
+    expect(own).toHaveLength(1)
+    expect(own[0]).toMatchObject({ name: 'C', order: 1 })
+  })
+
+  it('setAdoptedRoute updates day', async () => {
+    const routeId = forkRoute(db, tripId, DATE, {
+      sourceRouteId: 'main', afterStopId: null, name: 'B', createdBy: OWNER, drafts: [],
+    })
+    setAdoptedRoute(db, tripId, DATE, routeId)
+    await waitForPendingWrites(db)
+
+    const day = await getDoc(doc(db, 'trips', tripId, 'days', DATE))
+    expect(day.data()?.adoptedRouteId).toBe(routeId)
+  })
+
+  it('checkIn and undoCheckIn', async () => {
+    const stopId = addStop(db, tripId, DATE, 'main', draft('A', 1))
+    checkIn(db, tripId, DATE, 'main', stopId, OWNER)
+    await waitForPendingWrites(db)
+
+    const b = await waitBundle(db, (x) => x.checkins.length === 1)
+    expect(b.checkins[0]).toMatchObject({ id: `main_${stopId}`, routeId: 'main', stopId, userEmail: OWNER })
+    expect(b.checkins[0].time).toBeInstanceOf(Date)
+
+    undoCheckIn(db, tripId, DATE, 'main', stopId)
+    await waitForPendingWrites(db)
+    const after = await getDocs(collection(db, 'trips', tripId, 'days', DATE, 'checkins'))
+    expect(after.size).toBe(0)
+  })
+
+  // 模擬器在 disableNetwork 斷掉的 listen stream 之後，下一次 clearFirestore 會回 500，
+  // 所以這個測試用獨立的 project，不影響其他測試的清除。
+  it('offline writes resolve immediately', async () => {
+    const offlineEnv = await setupEnv()
+    await seedAdmin(offlineEnv, OWNER)
+    db = dbAs(offlineEnv, OWNER)
+    tripId = createTrip(db, input, OWNER)
+    await waitForPendingWrites(db)
+
+    const errors: string[] = []
+    const off = onWriteError((label) => { errors.push(label) })
+    const stopId = addStop(db, tripId, DATE, 'main', draft('A', 1))
+    await waitBundle(db, (x) => x.stops.length === 1 && !x.fromCache)
+
+    const seen: DayBundle[] = []
+    const unsub = watchDay(db, tripId, DATE, (b) => { seen.push(b) })
+    try {
+      await disableNetwork(db)
+      const timed = <T>(f: () => T): T => {
+        const t0 = performance.now()
+        const r = f()
+        expect(performance.now() - t0).toBeLessThan(50)
+        return r
+      }
+      timed(() => checkIn(db, tripId, DATE, 'main', stopId, OWNER))
+      const newStop = timed(() => addStop(db, tripId, DATE, 'main', draft('B', 2)))
+      const routeId = timed(() => forkRoute(db, tripId, DATE, {
+        sourceRouteId: 'main', afterStopId: stopId, name: 'X', createdBy: OWNER, drafts: [draft('B', 1)],
+      }))
+
+      const hasAll = (b: DayBundle) => b.fromCache
+        && b.checkins.some((c) => c.stopId === stopId && c.time instanceof Date)
+        && b.stops.some((s) => s.id === newStop)
+        && b.routes.some((r) => r.id === routeId)
+        && b.stops.some((s) => s.routeId === routeId)
+      await expect.poll(() => seen.some(hasAll)).toBe(true)
+    } finally {
+      unsub()
+      await enableNetwork(db)
+    }
+    await waitForPendingWrites(db)
+    off()
+    await offlineEnv.cleanup()
+    expect(errors).toEqual([])
+  })
+
+  it('second checkin is rejected without throwing', async () => {
+    const stopId = addStop(db, tripId, DATE, 'main', draft('A', 1))
+    await waitForPendingWrites(db)
+    const db2 = dbAs(env, MEMBER)
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (r: unknown) => { unhandled.push(r) }
+    process.on('unhandledRejection', onUnhandled)
+    const labels: string[] = []
+    const off = onWriteError((label) => { labels.push(label) })
+    try {
+      expect(() => checkIn(db, tripId, DATE, 'main', stopId, OWNER)).not.toThrow()
+      await waitForPendingWrites(db)
+      expect(() => checkIn(db2, tripId, DATE, 'main', stopId, MEMBER)).not.toThrow()
+      await waitForPendingWrites(db2)
+      await new Promise((r) => setTimeout(r, 20))
+
+      const all = await getDocs(collection(db, 'trips', tripId, 'days', DATE, 'checkins'))
+      expect(all.docs.map((d) => d.data().userEmail)).toEqual([OWNER])
+      expect(labels).toEqual(['checkIn'])
+      expect(unhandled).toEqual([])
+    } finally {
+      off()
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
+  it('deleteStop removes its checkin', async () => {
+    const stopId = addStop(db, tripId, DATE, 'main', draft('A', 1))
+    const keep = addStop(db, tripId, DATE, 'main', draft('B', 2))
+    checkIn(db, tripId, DATE, 'main', stopId, OWNER)
+    checkIn(db, tripId, DATE, 'main', keep, OWNER)
+    await waitForPendingWrites(db)
+
+    deleteStop(db, tripId, DATE, stopId)
+    await expect.poll(async () => {
+      await waitForPendingWrites(db)
+      const day = doc(db, 'trips', tripId, 'days', DATE)
+      const [stops, checkins] = await Promise.all([
+        getDocs(collection(day, 'stops')), getDocs(collection(day, 'checkins')),
+      ])
+      return [stops.docs.map((d) => d.id), checkins.docs.map((d) => d.data().stopId)]
+    }).toEqual([[keep], [keep]])
+  })
+})
