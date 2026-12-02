@@ -17,14 +17,14 @@ function dayRef(db: Firestore, tripId: string, date: string) {
   return doc(db, 'trips', tripId, 'days', date)
 }
 
-function toDay(snap: DocumentSnapshot): Day | null {
+export function toDay(snap: DocumentSnapshot): Day | null {
   const d = snap.data(READ)
   if (!d) return null
   return { date: snap.id, adoptedRouteId: d.adoptedRouteId, lockAt: d.lockAt.toDate(),
     coverPhotoId: d.coverPhotoId ?? null }
 }
 
-function toRoute(snap: QueryDocumentSnapshot): Route {
+export function toRoute(snap: QueryDocumentSnapshot): Route {
   const d = snap.data(READ)
   return {
     id: snap.id, type: d.type, name: d.name, parentRouteId: d.parentRouteId ?? null,
@@ -32,7 +32,7 @@ function toRoute(snap: QueryDocumentSnapshot): Route {
   }
 }
 
-function toStop(snap: QueryDocumentSnapshot): Stop {
+export function toStop(snap: QueryDocumentSnapshot): Stop {
   const d = snap.data(READ)
   return {
     id: snap.id, routeId: d.routeId, order: d.order, name: d.name, plannedTime: d.plannedTime ?? null,
@@ -40,7 +40,7 @@ function toStop(snap: QueryDocumentSnapshot): Stop {
   }
 }
 
-function toCheckin(snap: QueryDocumentSnapshot): Checkin {
+export function toCheckin(snap: QueryDocumentSnapshot): Checkin {
   const d = snap.data(READ)
   return { id: snap.id, routeId: d.routeId, stopId: d.stopId, userEmail: d.userEmail, time: d.time.toDate() }
 }

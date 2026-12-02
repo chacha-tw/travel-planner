@@ -6,6 +6,7 @@ import { useAuth } from '../auth/useAuth'
 import { watchTrip } from '../data/trips'
 import { prefetchTrip } from '../data/days'
 import { tripDates } from '../domain/time'
+import { dayLabel } from '../domain/week'
 import type { Trip } from '../domain/types'
 import DualClock from '../components/DualClock.vue'
 
@@ -20,14 +21,6 @@ const unsub = watchTrip(db, tripId, (t) => {
   loaded.value = true
 })
 onUnmounted(unsub)
-
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
-/** 由日期字串本身計算星期（以 UTC 解析，與裝置時區無關）。 */
-function label(date: string): string {
-  const [y, m, d] = date.split('-').map(Number)
-  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
-  return `${m}/${d} (${WEEKDAYS[wd]})`
-}
 
 const dates = computed(() => {
   if (!trip.value) return []
@@ -50,9 +43,11 @@ const isOwner = computed(() => !!trip.value && trip.value.ownerEmail === email.v
       <h1>{{ trip.name }}</h1>
       <DualClock :trip-zone="trip.timeZone" />
       <p v-if="isOwner"><router-link :to="`/trip/${tripId}/settings`">設定</router-link></p>
+      <p><router-link :to="`/trip/${tripId}/week`">每週行程表</router-link></p>
+      <p><router-link :to="`/trip/${tripId}/week`">每週行程表</router-link></p>
       <ul class="days">
         <li v-for="d in dates" :key="d">
-          <router-link :to="`/trip/${tripId}/day/${d}`">{{ label(d) }}</router-link>
+          <router-link :to="`/trip/${tripId}/day/${d}`">{{ dayLabel(d) }}</router-link>
         </li>
       </ul>
     </template>

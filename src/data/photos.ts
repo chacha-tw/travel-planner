@@ -13,7 +13,7 @@ function dayRef(db: Firestore, tripId: string, date: string) {
   return doc(db, 'trips', tripId, 'days', date)
 }
 
-function toPhoto(snap: QueryDocumentSnapshot): Photo {
+export function toPhoto(snap: QueryDocumentSnapshot): Photo {
   const d = snap.data(READ)
   return {
     id: snap.id, driveFileId: d.driveFileId, stopId: d.stopId ?? null, uploadedBy: d.uploadedBy,
