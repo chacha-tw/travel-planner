@@ -63,6 +63,20 @@ describe('trips read', () => {
   })
 })
 
+describe('admins', () => {
+  it('user can read only their own admins doc', async () => {
+    await seedAdmin(env, OWNER)
+    await assertSucceeds(getDoc(doc(dbAs(env, OWNER), 'admins', OWNER)))
+    await assertFails(getDoc(doc(dbAs(env, FRIEND), 'admins', OWNER)))
+  })
+  it('nobody can write admins', async () => {
+    await seedAdmin(env, OWNER)
+    await assertFails(setDoc(doc(dbAs(env, FRIEND), 'admins', FRIEND), {}))
+    await assertFails(setDoc(doc(dbAs(env, OWNER), 'admins', OWNER), { note: 'x' }))
+    await assertFails(deleteDoc(doc(dbAs(env, OWNER), 'admins', OWNER)))
+  })
+})
+
 describe('trips create', () => {
   function createBatch(db: Firestore, owner: string) {
     const b = writeBatch(db)
@@ -91,6 +105,9 @@ describe('trips update', () => {
   it('owner can change memberEmails', async () => {
     await assertSucceeds(updateDoc(doc(dbAs(env, OWNER), 'trips', TRIP), { memberEmails: [OWNER, STRANGER] }))
   })
+  it('owner cannot change ownerEmail', async () => {
+    await assertFails(updateDoc(doc(dbAs(env, OWNER), 'trips', TRIP), { ownerEmail: FRIEND }))
+  })
   it('owner cannot remove themself', async () => {
     await assertFails(updateDoc(doc(dbAs(env, OWNER), 'trips', TRIP), { memberEmails: [FRIEND] }))
   })
@@ -115,6 +132,12 @@ describe('stops', () => {
   })
   it('branch stop can still be added after lockAt', async () => {
     await assertSucceeds(setDoc(doc(dbAs(env, FRIEND), 'trips', TRIP, 'days', PAST_DAY, 'stops', 's1'), stop('b1')))
+  })
+  it('main stop cannot be updated or deleted after lockAt', async () => {
+    await seed(async (db) => { await setDoc(doc(db, 'trips', TRIP, 'days', PAST_DAY, 'stops', 's1'), stop('main')) })
+    const ref = doc(dbAs(env, FRIEND), 'trips', TRIP, 'days', PAST_DAY, 'stops', 's1')
+    await assertFails(updateDoc(ref, { name: 'Temple' }))
+    await assertFails(deleteDoc(ref))
   })
   it('cannot move a stop from a branch to main', async () => {
     await seed(async (db) => { await setDoc(doc(db, 'trips', TRIP, 'days', FUTURE_DAY, 'stops', 's1'), stop('b1')) })
