@@ -4,10 +4,12 @@ import type { RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import {
   collection, disableNetwork, doc, enableNetwork, getDoc, getDocs, waitForPendingWrites, type Firestore,
 } from 'firebase/firestore'
+import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app'
+import { connectFirestoreEmulator, initializeFirestore, memoryLocalCache, memoryLruGarbageCollector } from 'firebase/firestore'
 import { dbAs, seedAdmin, setupEnv } from '../helpers/emulator'
 import { createTrip } from '../../src/data/trips'
 import {
-  addStop, checkIn, deleteStop, forkRoute, setAdoptedRoute, undoCheckIn, watchDay, type DayBundle,
+  addStop, checkIn, deleteStop, forkRoute, prefetchTrip, setAdoptedRoute, undoCheckIn, watchDay, type DayBundle,
 } from '../../src/data/days'
 import { onWriteError } from '../../src/data/writes'
 import type { StopDraft } from '../../src/domain/types'
@@ -39,6 +41,14 @@ function waitBundle(d: Firestore, pred: (b: DayBundle) => boolean): Promise<DayB
       resolve(b)
     })
   })
+}
+
+/** 與正式版的持久化快取一樣：沒有監聽的文件也留在快取裡（預設的記憶體快取會立即回收）。以 OWNER 登入。 */
+function lruDb(app: FirebaseApp): Firestore {
+  const d = initializeFirestore(app, { localCache: memoryLocalCache({ garbageCollector: memoryLruGarbageCollector() }) })
+  const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080').split(':')
+  connectFirestoreEmulator(d, host, Number(port), { mockUserToken: { sub: OWNER, email: OWNER, email_verified: true } })
+  return d
 }
 
 /** 呼叫須在 50ms 內返回（寫入不等待伺服器）。 */
@@ -243,5 +253,70 @@ describe('day data layer', () => {
       ])
       return [stops.docs.map((d) => d.id), checkins.docs.map((d) => d.data().stopId)]
     }).toEqual([[keep], [keep]])
+  })
+
+  it('watchDay delivers a not-found bundle when a listener is denied', async () => {
+    const errors: unknown[] = []
+    const origError = console.error
+    console.error = (...a: unknown[]) => { errors.push(a) }
+    try {
+      const b = await new Promise<DayBundle>((resolve) => {
+        const unsub = watchDay(dbAs(env, 'stranger@x.com'), tripId, DATE, (x) => { queueMicrotask(unsub); resolve(x) })
+      })
+      expect(b).toMatchObject({ day: null, fromCache: false })
+      expect(errors.length).toBeGreaterThan(0)
+    } finally {
+      console.error = origError
+    }
+  })
+
+  it('prefetchTrip right after createTrip waits for the trip to reach the server', async () => {
+    const app = initializeApp({ projectId: env.projectId }, `prefetch-new-${env.projectId}`)
+    const errors: unknown[] = []
+    const origError = console.error
+    console.error = (...a: unknown[]) => { errors.push(a) }
+    try {
+      const fresh = lruDb(app)
+      const id = createTrip(fresh, input, OWNER)
+      await prefetchTrip(fresh, id, [DATE, input.endDate])
+      expect(errors).toEqual([])
+    } finally {
+      console.error = origError
+      await deleteApp(app)
+    }
+  })
+
+  it('prefetchTrip caches every day so watchDay works offline', async () => {
+    const offlineEnv = await setupEnv()
+    const app = initializeApp({ projectId: offlineEnv.projectId }, `prefetch-${offlineEnv.projectId}`)
+    try {
+      await seedAdmin(offlineEnv, OWNER)
+      const owner = dbAs(offlineEnv, OWNER)
+      const id = createTrip(owner, input, OWNER)
+      const stopId = addStop(owner, id, DATE, 'main', draft('A', 1))
+      checkIn(owner, id, DATE, 'main', stopId, OWNER)
+      await waitForPendingWrites(owner)
+
+      const fresh = lruDb(app)
+      const dates = [DATE, input.endDate]
+      await prefetchTrip(fresh, id, dates)
+      await disableNetwork(fresh)
+
+      for (const date of dates) {
+        const b = await new Promise<DayBundle>((resolve) => {
+          const unsub = watchDay(fresh, id, date, (x) => { queueMicrotask(unsub); resolve(x) })
+        })
+        expect(b.fromCache).toBe(true)
+        expect(b.day?.adoptedRouteId).toBe('main')
+        expect(b.routes.map((r) => r.id)).toEqual(['main'])
+        if (date === DATE) {
+          expect(b.stops.map((s) => s.id)).toEqual([stopId])
+          expect(b.checkins.map((c) => c.stopId)).toEqual([stopId])
+        }
+      }
+    } finally {
+      await deleteApp(app)
+      await offlineEnv.cleanup()
+    }
   })
 })

@@ -1,6 +1,6 @@
 import {
-  Timestamp, collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc,
-  writeBatch, type DocumentData, type DocumentSnapshot, type Firestore, type QueryDocumentSnapshot,
+  Timestamp, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, serverTimestamp, setDoc, updateDoc,
+  waitForPendingWrites, writeBatch, type DocumentData, type DocumentSnapshot, type Firestore, type QueryDocumentSnapshot,
   type SnapshotOptions, type Unsubscribe,
 } from 'firebase/firestore'
 import { checkinId } from '../domain/routes'
@@ -44,7 +44,12 @@ function toCheckin(snap: QueryDocumentSnapshot): Checkin {
   return { id: snap.id, routeId: d.routeId, stopId: d.stopId, userEmail: d.userEmail, time: d.time.toDate() }
 }
 
-/** 監聽 day 與 routes、stops、checkins；四者都收到第一次快照後才開始回呼。 */
+const SUBCOLLECTIONS = ['routes', 'stops', 'checkins'] as const
+
+/**
+ * 監聽 day 與 routes、stops、checkins；四者都收到第一次快照後才開始回呼。
+ * 任一監聽出錯（例如沒有權限）就回呼一次 day: null（視同找不到），之後不再回呼。
+ */
 export function watchDay(db: Firestore, tripId: string, date: string, cb: (b: DayBundle) => void): Unsubscribe {
   const ref = dayRef(db, tripId, date)
   let day: Day | null | undefined
@@ -52,9 +57,16 @@ export function watchDay(db: Firestore, tripId: string, date: string, cb: (b: Da
   let stops: Stop[] | undefined
   let checkins: Checkin[] | undefined
   let fromCache = false
+  let failed = false
   const emit = () => {
-    if (day === undefined || !routes || !stops || !checkins) return
+    if (failed || day === undefined || !routes || !stops || !checkins) return
     cb({ day, routes, stops, checkins, fromCache })
+  }
+  const fail = (what: string) => (err: unknown) => {
+    console.error(`watchDay ${what}`, err)
+    if (failed) return
+    failed = true
+    cb({ day: null, routes: routes ?? [], stops: stops ?? [], checkins: checkins ?? [], fromCache: false })
   }
   // stops 帶 includeMetadataChanges，fromCache 在連線狀態切換時才會更新。
   const list = <T>(name: string, map: (s: QueryDocumentSnapshot<DocumentData>) => T, set: (v: T[]) => void,
@@ -63,9 +75,9 @@ export function watchDay(db: Firestore, tripId: string, date: string, cb: (b: Da
       set(snap.docs.map(map))
       onMeta?.(snap.metadata.fromCache)
       emit()
-    })
+    }, fail(name))
   const unsubs = [
-    onSnapshot(ref, (snap) => { day = toDay(snap); emit() }),
+    onSnapshot(ref, (snap) => { day = toDay(snap); emit() }, fail('day')),
     list('routes', toRoute, (v) => { routes = v }),
     list('stops', toStop, (v) => { stops = v }, (c) => { fromCache = c }),
     list('checkins', toCheckin, (v) => { checkins = v }),
@@ -133,4 +145,26 @@ export function checkIn(
 
 export function undoCheckIn(db: Firestore, tripId: string, date: string, routeId: string, stopId: string): void {
   reportWrite(deleteDoc(doc(dayRef(db, tripId, date), 'checkins', checkinId(routeId, stopId))), 'undoCheckIn')
+}
+
+/**
+ * 連線時把整趟旅程每一天（day 與 routes、stops、checkins）讀進持久化快取，
+ * 之後離線打開沒看過的日子也有資料。不阻擋畫面；失敗只記錄，回傳的 Promise 不會 reject。
+ */
+export async function prefetchTrip(db: Firestore, tripId: string, dates: string[]): Promise<void> {
+  // 剛建立的旅程還沒寫到伺服器前，讀取會被規則拒絕（伺服器上還不是成員）。
+  try {
+    await waitForPendingWrites(db)
+  } catch (err) {
+    console.error('prefetchTrip', err)
+    return
+  }
+  await Promise.all(dates.map(async (date) => {
+    const ref = dayRef(db, tripId, date)
+    try {
+      await Promise.all([getDoc(ref), ...SUBCOLLECTIONS.map((name) => getDocs(collection(ref, name)))])
+    } catch (err) {
+      console.error(`prefetchTrip ${date}`, err)
+    }
+  }))
 }

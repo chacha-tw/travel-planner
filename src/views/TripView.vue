@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { db } from '../firebase/app'
 import { useAuth } from '../auth/useAuth'
 import { watchTrip } from '../data/trips'
+import { prefetchTrip } from '../data/days'
 import { tripDates } from '../domain/time'
 import type { Trip } from '../domain/types'
 
@@ -31,6 +32,11 @@ const dates = computed(() => {
   if (!trip.value) return []
   try { return tripDates(trip.value.startDate, trip.value.endDate) } catch { return [] }
 })
+// 連線時把每一天預先讀進離線快取；日期範圍變動時（或第一次載入）才重新讀取。
+watch(() => dates.value.join(), () => {
+  if (dates.value.length && navigator.onLine) void prefetchTrip(db, tripId, dates.value)
+})
+
 const isOwner = computed(() => !!trip.value && trip.value.ownerEmail === email.value)
 </script>
 
