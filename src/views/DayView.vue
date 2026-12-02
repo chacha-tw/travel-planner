@@ -8,7 +8,9 @@ import { watchTrip } from '../data/trips'
 import {
   addStop, checkIn, deleteStop, forkRoute, setAdoptedRoute, undoCheckIn, updateStop, watchDay, type DayBundle,
 } from '../data/days'
-import { canEditRoute, checkinId, nextOrder, planFork, plusAction, resolveRouteStops } from '../domain/routes'
+import {
+  canEditRoute, checkinId, isForkPoint, pendingAdd, planFork, plusAction, resolveRouteStops, type PendingAdd,
+} from '../domain/routes'
 import { checkedStopIds, nextBranchName, stopRows, type StopRow } from '../domain/dayView'
 import { MAIN_ROUTE_ID, type ResolvedStop, type StopDraft, type Trip } from '../domain/types'
 import RouteSwitcher from '../components/RouteSwitcher.vue'
@@ -46,6 +48,8 @@ onUnmounted(() => {
   clearInterval(timer)
 })
 
+/** 離線且這天從沒下載過：快取裡沒有 day 文件。 */
+const notDownloaded = computed(() => !!bundle.value && bundle.value.fromCache && !bundle.value.day)
 const notFound = computed(() => tripLoaded.value && (!trip.value || (bundle.value !== null && !bundle.value.day)))
 const ready = computed(() => !!trip.value && !!bundle.value?.day && viewingRouteId.value !== null)
 
@@ -72,9 +76,13 @@ const dateLabel = computed(() => {
 function isOwnEditable(row: StopRow): boolean {
   return viewingEditable.value && !row.inherited
 }
+/** 分支從這站岔出；刪除或移動它會讓分支繼承的站點錯亂。 */
+function forkPoint(row: StopRow): boolean {
+  return isForkPoint(row.stop.id, bundle.value?.routes ?? [])
+}
 function canMove(i: number, delta: -1 | 1): boolean {
   const other = rows.value[i + delta]
-  return !!other && !other.inherited
+  return !!other && !other.inherited && !forkPoint(rows.value[i]) && !forkPoint(other)
 }
 
 function toggleCheck(row: StopRow) {
@@ -94,12 +102,13 @@ function toggleCheck(row: StopRow) {
 function move(i: number, delta: -1 | 1) {
   const a = rows.value[i]
   const b = rows.value[i + delta]
-  if (!b || b.inherited || a.inherited) return
+  if (!b || b.inherited || a.inherited || forkPoint(a) || forkPoint(b)) return
   updateStop(db, tripId, date, a.stop.id, { order: b.stop.order })
   updateStop(db, tripId, date, b.stop.id, { order: a.stop.order })
 }
 
 function remove(row: StopRow) {
+  if (forkPoint(row)) return
   if (!confirm(`刪除「${row.stop.name}」？`)) return
   deleteStop(db, tripId, date, row.stop.routeId, row.stop.id)
 }
@@ -116,8 +125,8 @@ function forkHere(row: StopRow) {
   viewingRouteId.value = fork(viewingRouteId.value, row.stop.id, drafts, name)
 }
 
-/** 編輯器狀態：新增到某路線（指定 order），或編輯某站。 */
-type EditorState = { kind: 'add'; routeId: string; order: number } | { kind: 'edit'; row: StopRow }
+/** 編輯器狀態：新增（可能要先開分支，按儲存才建立），或編輯某站。 */
+type EditorState = PendingAdd | { kind: 'edit'; row: StopRow }
 const editor = ref<EditorState | null>(null)
 
 function plus() {
@@ -129,23 +138,20 @@ function plus() {
     mainResolved: resolve(MAIN_ROUTE_ID),
     checkedStopIds: checkedStopIds(b.checkins),
   })
-  if (action.kind === 'add') {
-    editor.value = { kind: 'add', routeId: action.routeId, order: nextOrder(viewingResolved.value) }
-    return
-  }
-  const source = resolve(action.sourceRouteId)
   const name = `臨時 ${formatInTimeZone(new Date(), trip.value.timeZone, 'HH:mm')}`
-  const drafts = planFork(source, action.afterStopId)
-  const newId = fork(action.sourceRouteId, action.afterStopId, drafts, name)
-  viewingRouteId.value = newId
-  editor.value = { kind: 'add', routeId: newId, order: drafts.length + 1 }
+  editor.value = pendingAdd(action, resolve, name)
 }
 
 function saveEditor(fields: StopFields) {
   const e = editor.value
   if (!e) return
+  const newStop = (order: number): StopDraft => ({ ...fields, order, lat: null, lng: null, candidateId: null })
   if (e.kind === 'add') {
-    addStop(db, tripId, date, e.routeId, { ...fields, order: e.order, lat: null, lng: null, candidateId: null })
+    addStop(db, tripId, date, e.routeId, newStop(e.order))
+  } else if (e.kind === 'fork') {
+    const newId = fork(e.sourceRouteId, e.afterStopId, e.drafts, e.name)
+    addStop(db, tripId, date, newId, newStop(e.order))
+    viewingRouteId.value = newId
   } else {
     updateStop(db, tripId, date, e.row.stop.id, fields)
   }
@@ -156,7 +162,8 @@ function saveEditor(fields: StopFields) {
 <template>
   <main>
     <p><router-link :to="`/trip/${tripId}`">← 行程</router-link></p>
-    <p v-if="notFound">找不到此日期或沒有權限。</p>
+    <p v-if="notDownloaded">離線中，此日資料尚未下載</p>
+    <p v-else-if="notFound">找不到此日期或沒有權限。</p>
     <p v-else-if="!ready">載入中…</p>
     <template v-else-if="bundle && bundle.day && trip && viewingRouteId">
       <p v-if="bundle.fromCache" class="banner offline">離線中，連線後會自動同步</p>
@@ -172,7 +179,7 @@ function saveEditor(fields: StopFields) {
         <StopItem
           v-for="(row, i) in rows" :key="row.stop.id"
           :row="row" :time-zone="trip.timeZone" :editable="isOwnEditable(row)"
-          :can-move-up="canMove(i, -1)" :can-move-down="canMove(i, 1)"
+          :can-move-up="canMove(i, -1)" :can-move-down="canMove(i, 1)" :fork-point="forkPoint(row)"
           @toggle-check="toggleCheck(row)" @edit="editor = { kind: 'edit', row }"
           @move-up="move(i, -1)" @move-down="move(i, 1)" @remove="remove(row)" @fork="forkHere(row)"
         />

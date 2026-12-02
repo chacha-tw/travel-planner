@@ -63,3 +63,22 @@ export function nextOrder(resolved: ResolvedStop[]): number {
 export function checkinId(routeId: string, stopId: string): string {
   return `${routeId}_${stopId}`
 }
+
+/** 有分支從這一站岔出；刪除或移動它會讓分支繼承的站點錯亂。 */
+export function isForkPoint(stopId: string, routes: Route[]): boolean {
+  return routes.some((r) => r.forkAfterStopId === stopId)
+}
+
+/** 按 ＋ 後、按儲存前的編輯器狀態；需要開分支時只先記下計畫，儲存時才真的建立。 */
+export type PendingAdd =
+  | { kind: 'add'; routeId: string; order: number }
+  | { kind: 'fork'; sourceRouteId: string; afterStopId: string | null; drafts: StopDraft[]; name: string; order: number }
+
+export function pendingAdd(action: PlusAction, resolve: (routeId: string) => ResolvedStop[], branchName: string): PendingAdd {
+  if (action.kind === 'add') return { kind: 'add', routeId: action.routeId, order: nextOrder(resolve(action.routeId)) }
+  const drafts = planFork(resolve(action.sourceRouteId), action.afterStopId)
+  return {
+    kind: 'fork', sourceRouteId: action.sourceRouteId, afterStopId: action.afterStopId, drafts, name: branchName,
+    order: drafts.length + 1,
+  }
+}

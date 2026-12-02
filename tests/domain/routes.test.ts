@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { resolveRouteStops, planFork, plusAction, canEditRoute, nextOrder, checkinId } from '../../src/domain/routes'
+import {
+  resolveRouteStops, planFork, plusAction, canEditRoute, nextOrder, checkinId, isForkPoint, pendingAdd,
+} from '../../src/domain/routes'
 import type { Route, Stop, Day } from '../../src/domain/types'
 
 const T = new Date('2026-01-01T00:00:00Z')
@@ -96,5 +98,31 @@ describe('nextOrder / checkinId', () => {
   })
   it('checkinId', () => {
     expect(checkinId('main', 'A')).toBe('main_A')
+  })
+})
+
+describe('isForkPoint', () => {
+  it('is true for a stop some branch forks after', () => {
+    expect(isForkPoint('B', [main, rain, late])).toBe(true)
+    expect(isForkPoint('X', [main, rain, late])).toBe(true)
+  })
+  it('is false for other stops and for branches forked at the start', () => {
+    expect(isForkPoint('A', [main, rain, late])).toBe(false)
+    expect(isForkPoint('C', [main, route('r0', 'main', null)])).toBe(false)
+  })
+})
+
+describe('pendingAdd', () => {
+  const routes = [main, rain]
+  const resolve = (id: string) => resolveRouteStops(id, routes, all)
+  it('plain add appends after own stops of the route', () => {
+    expect(pendingAdd({ kind: 'add', routeId: 'rain' }, resolve, '臨時 10:00'))
+      .toEqual({ kind: 'add', routeId: 'rain', order: 2 })
+  })
+  it('forkThenAdd only plans the fork; nothing is created until save', () => {
+    const p = pendingAdd({ kind: 'forkThenAdd', sourceRouteId: 'main', afterStopId: 'B' }, resolve, '臨時 10:00')
+    expect(p).toMatchObject({ kind: 'fork', sourceRouteId: 'main', afterStopId: 'B', name: '臨時 10:00', order: 3 })
+    if (p.kind !== 'fork') throw new Error('expected fork')
+    expect(p.drafts.map((d) => [d.name, d.order])).toEqual([['C', 1], ['D', 2]])
   })
 })
