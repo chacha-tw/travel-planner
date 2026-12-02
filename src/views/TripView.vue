@@ -8,6 +8,9 @@ import { prefetchTrip } from '../data/days'
 import { tripDates } from '../domain/time'
 import { dayLabel } from '../domain/week'
 import type { Trip } from '../domain/types'
+import { readTripDays } from '../data/tripData'
+import { exportCsv, exportFileNames, exportJson } from '../domain/exportData'
+import { downloadText, isLikelyMobile } from '../photos/download'
 import DualClock from '../components/DualClock.vue'
 
 const route = useRoute()
@@ -32,6 +35,21 @@ watch(() => dates.value.join(), () => {
 })
 
 const isOwner = computed(() => !!trip.value && trip.value.ownerEmail === email.value)
+
+const exporting = ref(false)
+async function exportBackup() {
+  if (!trip.value || exporting.value) return
+  if (isLikelyMobile() && !confirm('建議在電腦上匯出，手機可能只下載到一個檔案。仍要匯出嗎？')) return
+  exporting.value = true
+  try {
+    const t = trip.value
+    const days = await readTripDays(db, tripId, dates.value)
+    const names = exportFileNames(t, new Date())
+    downloadText(names.json, exportJson(t, days), 'application/json')
+    await new Promise((r) => setTimeout(r, 300))
+    downloadText(names.csv, exportCsv(t, days), 'text/csv;charset=utf-8')
+  } finally { exporting.value = false }
+}
 </script>
 
 <template>
@@ -45,6 +63,7 @@ const isOwner = computed(() => !!trip.value && trip.value.ownerEmail === email.v
       <p v-if="isOwner"><router-link :to="`/trip/${tripId}/settings`">設定</router-link></p>
       <p><router-link :to="`/trip/${tripId}/week`">每週行程表</router-link></p>
       <p><router-link :to="`/trip/${tripId}/journal`">旅行日誌</router-link></p>
+      <p><button type="button" :disabled="exporting" @click="exportBackup">匯出備份</button></p>
       <ul class="days">
         <li v-for="d in dates" :key="d">
           <router-link :to="`/trip/${tripId}/day/${d}`">{{ dayLabel(d) }}</router-link>
