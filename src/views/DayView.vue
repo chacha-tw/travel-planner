@@ -12,7 +12,15 @@ import {
   canEditRoute, checkinId, isForkPoint, pendingAdd, planFork, plusAction, resolveRouteStops, type PendingAdd,
 } from '../domain/routes'
 import { checkedStopIds, nextBranchName, stopRows, type StopRow } from '../domain/dayView'
-import { MAIN_ROUTE_ID, type ResolvedStop, type StopDraft, type Trip } from '../domain/types'
+import { MAIN_ROUTE_ID, type Photo, type ResolvedStop, type StopDraft, type Trip } from '../domain/types'
+import {
+  canDeletePhoto, canDeleteStop, coverPhoto, driveThumbUrl, photosOfStop, uploadFailureText, uploadProgressText,
+} from '../domain/photos'
+import { addPhotoDoc, deletePhotoDoc, setCoverPhoto, watchPhotos } from '../data/photos'
+import { compressImage } from '../photos/compress'
+import { deletePhotoFile, uploadPhotoFile } from '../photos/service'
+import PhotoStrip from '../components/PhotoStrip.vue'
+import PhotoViewer from '../components/PhotoViewer.vue'
 import RouteSwitcher from '../components/RouteSwitcher.vue'
 import DualClock from '../components/DualClock.vue'
 import StopItem from '../components/StopItem.vue'
@@ -40,12 +48,15 @@ const unsubDay = watchDay(db, tripId, date, (b) => {
   if (viewingRouteId.value === null && b.day) viewingRouteId.value = b.day.adoptedRouteId
   for (const c of b.checkins) pendingChecks.delete(c.id)
 })
+const photos = ref<Photo[]>([])
+const unsubPhotos = watchPhotos(db, tripId, date, (p) => { photos.value = p })
 // 鎖定狀態隨時間改變，定期更新「現在」。
 const now = ref(new Date())
 const timer = setInterval(() => { now.value = new Date() }, 30_000)
 onUnmounted(() => {
   unsubTrip()
   unsubDay()
+  unsubPhotos()
   clearInterval(timer)
 })
 
@@ -110,6 +121,11 @@ function move(i: number, delta: -1 | 1) {
 
 function remove(row: StopRow) {
   if (forkPoint(row)) return
+  const guard = canDeleteStop(row.stop.id, photos.value)
+  if (!guard.ok) {
+    alert(guard.message)
+    return
+  }
   if (!confirm(`刪除「${row.stop.name}」？`)) return
   deleteStop(db, tripId, date, row.stop.routeId, row.stop.id)
 }
@@ -158,6 +174,71 @@ function saveEditor(fields: StopFields) {
   }
   editor.value = null
 }
+
+// ---- 照片 ----
+const cover = computed(() => coverPhoto(photos.value, bundle.value?.day?.coverPhotoId ?? null))
+const otherPhotos = computed(() => photosOfStop(photos.value, null))
+/** 狀態訊息（上傳進度、錯誤）；空字串表示不顯示。 */
+const photoMsg = ref('')
+const fileInput = ref<HTMLInputElement | null>(null)
+let uploadStopId: string | null = null
+const uploading = ref(false)
+
+function pickPhotos(stopId: string | null) {
+  if (navigator.onLine === false) {
+    photoMsg.value = '需要連線才能上傳照片'
+    return
+  }
+  if (uploading.value || !email.value) return
+  uploadStopId = stopId
+  photoMsg.value = ''
+  fileInput.value?.click()
+}
+
+async function onFilesChosen(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  input.value = ''
+  if (!files.length || !email.value) return
+  const stopId = uploadStopId
+  uploading.value = true
+  let failed = 0
+  for (let i = 0; i < files.length; i++) {
+    photoMsg.value = uploadProgressText(i + 1, files.length)
+    try {
+      const blob = await compressImage(files[i])
+      const driveFileId = await uploadPhotoFile({ tripId, date, blob, fileName: files[i].name })
+      addPhotoDoc(db, tripId, date, { driveFileId, stopId, uploadedBy: email.value })
+    } catch (err) {
+      console.error('upload photo', err)
+      failed++
+    }
+  }
+  uploading.value = false
+  photoMsg.value = uploadFailureText(failed)
+}
+
+/** 檢視器：哪一組照片（站點 id 或 null＝其他）與起始索引。 */
+const viewer = ref<{ stopId: string | null; index: number } | null>(null)
+const viewerPhotos = computed(() => (viewer.value ? photosOfStop(photos.value, viewer.value.stopId) : []))
+function canDelete(p: Photo): boolean {
+  return !!trip.value && !!email.value && canDeletePhoto(p, trip.value, email.value)
+}
+function setCover(p: Photo) {
+  setCoverPhoto(db, tripId, date, p.id)
+}
+async function removePhoto(p: Photo) {
+  if (!confirm('刪除這張照片？')) return
+  try {
+    await deletePhotoFile({ tripId, date, photoId: p.id })
+  } catch (err) {
+    console.error('delete photo', err)
+    alert('刪除失敗，請稍後再試')
+    return
+  }
+  if (bundle.value?.day?.coverPhotoId === p.id) setCoverPhoto(db, tripId, date, null)
+  deletePhotoDoc(db, tripId, date, p.id)
+}
 </script>
 
 <template>
@@ -172,6 +253,7 @@ function saveEditor(fields: StopFields) {
         <h1>{{ dateLabel }}</h1>
         <RouteSwitcher v-model="viewingRouteId" :routes="bundle.routes" :adopted-route-id="adoptedRouteId" />
       </header>
+      <img v-if="cover" class="cover" :src="driveThumbUrl(cover.driveFileId, 400)" alt="當天封面" />
       <DualClock :trip-zone="trip.timeZone" />
       <p v-if="viewingRouteId !== adoptedRouteId">
         <button class="adopt" @click="setAdoptedRoute(db, tripId, date, viewingRouteId)">改走這條</button>
@@ -184,9 +266,23 @@ function saveEditor(fields: StopFields) {
           :can-move-up="canMove(i, -1)" :can-move-down="canMove(i, 1)" :fork-point="forkPoint(row)"
           @toggle-check="toggleCheck(row)" @edit="editor = { kind: 'edit', row }"
           @move-up="move(i, -1)" @move-down="move(i, 1)" @remove="remove(row)" @fork="forkHere(row)"
+          :photos="photosOfStop(photos, row.stop.id)" @add-photo="pickPhotos(row.stop.id)"
+          @open-photo="(index) => (viewer = { stopId: row.stop.id, index })"
         />
       </ul>
       <p v-if="rows.length === 0" class="empty">還沒有站點，按 ＋ 新增。</p>
+      <section class="others">
+        <h2>當天其他照片</h2>
+        <PhotoStrip :photos="otherPhotos" @open="(index) => (viewer = { stopId: null, index })" />
+        <button class="addphoto" :disabled="uploading" @click="pickPhotos(null)">＋ 加照片</button>
+      </section>
+      <p v-if="photoMsg" class="banner photomsg" role="status">{{ photoMsg }}</p>
+      <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onFilesChosen" />
+      <PhotoViewer
+        v-if="viewer && viewerPhotos.length" :photos="viewerPhotos" :start-index="viewer.index"
+        :can-delete="canDelete" :cover-id="cover?.id ?? null"
+        @close="viewer = null" @delete="removePhoto" @set-cover="setCover"
+      />
       <button class="plus" aria-label="新增站點" @click="plus">＋</button>
       <StopEditor
         v-if="editor" :key="editor.kind === 'edit' ? editor.row.stop.id : 'new'"
@@ -206,6 +302,10 @@ main { padding: 1rem 1rem 6rem; max-width: 32rem; margin: 0 auto; }
 .locked { background: #e8eaf6; }
 .adopt { font-size: 1rem; padding: 0.5rem 1rem; }
 .stops { list-style: none; padding: 0; margin: 0; }
+.cover { width: 100%; max-height: 10rem; object-fit: cover; border-radius: 8px; background: #eee; display: block; }
+.others h2 { font-size: 1rem; margin: 1.25rem 0 0.25rem; }
+.addphoto { font-size: 1rem; padding: 0.6rem 1rem; margin-top: 0.4rem; }
+.photomsg { background: #e3f2fd; position: sticky; bottom: 5.5rem; margin-right: 4.5rem; }
 .empty { color: #666; }
 .plus {
   position: fixed; right: 1.25rem; bottom: 1.5rem; width: 3.5rem; height: 3.5rem; border-radius: 50%;

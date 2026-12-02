@@ -31,3 +31,11 @@ export function fitWithin(w: number, h: number, max = 1600): { width: number; he
   const scale = Math.min(1, max / Math.max(w, h))
   return { width: Math.round(w * scale), height: Math.round(h * scale) }
 }
+
+export function uploadProgressText(i: number, n: number): string {
+  return `上傳中 ${i}/${n}`
+}
+
+export function uploadFailureText(failed: number): string {
+  return failed > 0 ? `${failed} 張上傳失敗，請稍後再試` : ''
+}

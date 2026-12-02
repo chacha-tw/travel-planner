@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canDeletePhoto, canDeleteStop, coverPhoto, driveThumbUrl, fitWithin, photosOfStop } from '../../src/domain/photos'
+import { canDeletePhoto, canDeleteStop, coverPhoto, driveThumbUrl, fitWithin, photosOfStop, uploadFailureText, uploadProgressText } from '../../src/domain/photos'
 import type { Photo, Trip } from '../../src/domain/types'
 
 const photo = (id: string, iso: string, over: Partial<Photo> = {}): Photo => ({
@@ -48,4 +48,14 @@ describe('fitWithin', () => {
 
 describe('driveThumbUrl', () => {
   it('builds url', () => { expect(driveThumbUrl('abc', 400)).toBe('https://drive.google.com/thumbnail?id=abc&sz=w400') })
+})
+
+describe('upload messages', () => {
+  it('progress text', () => {
+    expect(uploadProgressText(2, 5)).toBe('上傳中 2/5')
+  })
+  it('failure text is empty when none failed', () => {
+    expect(uploadFailureText(0)).toBe('')
+    expect(uploadFailureText(3)).toBe('3 張上傳失敗，請稍後再試')
+  })
 })

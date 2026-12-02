@@ -10,11 +10,13 @@ import { formatInTimeZone } from 'date-fns-tz'
 import { googleMapsUrl } from '../domain/maps'
 import type { StopRow } from '../domain/dayView'
 import { plannedInstant, taipeiSuffix } from '../domain/zones'
+import type { Photo } from '../domain/types'
+import PhotoStrip from './PhotoStrip.vue'
 
 const props = defineProps<{
-  row: StopRow; date: string; timeZone: string; editable: boolean; canMoveUp: boolean; canMoveDown: boolean; forkPoint: boolean
+  row: StopRow; date: string; timeZone: string; editable: boolean; canMoveUp: boolean; canMoveDown: boolean; forkPoint: boolean; photos: Photo[]
 }>()
-const emit = defineEmits<{ toggleCheck: []; edit: []; moveUp: []; moveDown: []; remove: []; fork: [] }>()
+const emit = defineEmits<{ toggleCheck: []; edit: []; moveUp: []; moveDown: []; remove: []; fork: []; addPhoto: []; openPhoto: [index: number] }>()
 
 const menuOpen = computed(() => openMenuStopId.value === props.row.stop.id)
 const wrap = ref<HTMLElement | null>(null)
@@ -73,15 +75,18 @@ const taipei = computed(() => {
           <button @click="closeMenu(); emit('remove')">刪除</button>
         </template>
         <small v-else-if="editable" class="hint">此站是分支的岔出點，無法刪除或移動</small>
+        <button @click="closeMenu(); emit('addPhoto')">📷 加照片</button>
         <button @click="closeMenu(); emit('fork')">從這裡開新分支</button>
       </span>
     </span>
+    <PhotoStrip class="photos" :photos="photos" @open="(i) => emit('openPhoto', i)" />
   </li>
 </template>
 
 <style scoped>
-.stop { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0; border-bottom: 1px solid #eee; }
+.stop { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0; border-bottom: 1px solid #eee; }
 .stop.inherited .name { color: #666; }
+.photos { flex: 0 0 100%; min-width: 0; }
 .check { width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 2px solid #888; background: #fff; font-size: 1.1rem; flex: none; }
 .check.done { border-color: #2e7d32; color: #2e7d32; }
 .time { font-variant-numeric: tabular-nums; min-width: 3.2rem; flex: 0 0 auto; display: flex; flex-direction: column; }
