@@ -1,13 +1,11 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
-import { h, watch } from 'vue'
+import { watch } from 'vue'
 import { useAuth } from './auth/useAuth'
 import LoginView from './views/LoginView.vue'
 import TripListView from './views/TripListView.vue'
 import TripView from './views/TripView.vue'
 import TripSettingsView from './views/TripSettingsView.vue'
-
-// 之後的任務會以實際頁面取代
-const Placeholder = { render: () => h('p', '建構中') }
+import DayView from './views/DayView.vue'
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -16,7 +14,7 @@ export const router = createRouter({
     { path: '/', component: TripListView },
     { path: '/trip/:tripId', component: TripView },
     { path: '/trip/:tripId/settings', component: TripSettingsView },
-    { path: '/trip/:tripId/day/:date', component: Placeholder },
+    { path: '/trip/:tripId/day/:date', component: DayView },
   ],
 })
 
